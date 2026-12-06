@@ -1,5 +1,5 @@
 // Where the host keeps threads: <state>/threads/<id>/{thread.json, events.ndjson, turns/<turn>/{turn.json,result.json}, runner.json}
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -78,21 +78,24 @@ export function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
-/** An exclusive file lock holding its owner's pid; a lock whose owner died is taken over. */
+/** An exclusive file lock holding its owner's pid; a lock whose owner died is taken over. The lock appears
+ * whole through link(), so a reader never sees it empty and mistakes a live owner for a dead one. */
 export function tryLock(path: string, body: Record<string, unknown> = {}): boolean {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = openSync(path, "wx");
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, ...body }));
-      closeSync(fd);
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (lockHolder(path) !== null) return false;
-      rmSync(path, { force: true });
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}`;
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, ...body }));
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        linkSync(tmp, path);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (lockHolder(path) !== null) return false;
+        rmSync(path, { force: true });
+      }
     }
-  }
-  return false;
+    return false;
+  } finally { rmSync(tmp, { force: true }); }
 }
 export function lockHolder(path: string): Record<string, unknown> & { pid: number } | null {
   let held: { pid: number };
