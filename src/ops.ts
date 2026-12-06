@@ -289,10 +289,11 @@ async function threadSend(params: Params): Promise<Result> {
     const canSteer = spec.wire === "fap" && spec.steer === true;
     if (delivery === "steer" && !canSteer) return fail("unsupported", `Harness ${t.harness} does not take a steer.`, "Send with delivery: \"follow_up\".", { reason: "steer_unsupported" });
     if (running && canSteer && delivery !== "follow_up") {
-      const reply = await control(t.thread, { op: "steer", message: params.message, steer_id: `s-${Date.now()}` });
-      if (reply?.status === "applied") return ok(receipt(t.thread, String(reply.turn_id), "steer"));
-      // The turn ended before the agent answered: the steer may have landed, so it is not queued a second time.
-      if (reply?.status === "uncertain") return ok(receipt(t.thread, String(reply.turn_id), "uncertain"));
+      const steer_id = `s-${Bun.randomUUIDv7()}`;
+      const receipt_path = join(threadDir(t.thread), "steers", `${steer_id}.json`);
+      const reply = await control(t.thread, { op: "steer", message: params.message, summary: params.summary, steer_id, receipt_path }, 10_000);
+      if (reply?.timed_out) return ok({ address: address(t.thread), thread: t.thread, delivery: "steer", status: "pending", receipt_path });
+      if (reply?.delivery) return ok(receipt(t.thread, String(reply.turn_id), String(reply.delivery)));
     }
     const { turn, busy } = await withThreadLock(t.thread, () => {
       const busy = turnIds(t.thread).some(id => ["queued", "running"].includes(readTurn(t.thread, id).status));

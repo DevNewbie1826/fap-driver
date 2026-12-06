@@ -1,12 +1,12 @@
 // The runner: one background process per thread. It takes queued turns in order, keeps one agent process
 // while turns keep coming, and exits when the queue is empty (spec: overview.mdx, Lifecycles).
 import { createHash } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadSpecs } from "./specs.ts";
 import {
-  appendEvent, now, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
+  addTurn, appendEvent, now, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
   writeJson, writeThread, writeTurn, resultPath, type TurnRecord, type TurnResult, type Usage,
 } from "./state.ts";
 import { startAcp } from "./wire/acp.ts";
@@ -16,8 +16,9 @@ import { presetAllows, WireError, type Outcome, type PermissionAnswer, type Perm
 export const socketPath = (id: string): string =>
   join(tmpdir(), `fapd-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
 
-/** One JSON request to the thread's runner, one JSON reply. Null when no runner answers. */
-export async function control(id: string, request: Record<string, unknown>): Promise<Record<string, any> | null> {
+/** One JSON request to the thread's runner, one JSON reply. Null when no runner holds the thread;
+ * `{ timed_out: true }` when one does but did not reply within `waitMs`, so it may still act on the request. */
+export async function control(id: string, request: Record<string, unknown>, waitMs = 15_000): Promise<Record<string, any> | null> {
   const holder = runnerHolder(id);
   if (!holder?.sock) return null;
   const reply = Promise.withResolvers<Record<string, any> | null>();
@@ -36,7 +37,7 @@ export async function control(id: string, request: Record<string, unknown>): Pro
       },
     });
   } catch { return null; }
-  return Promise.race([reply.promise, Bun.sleep(15_000).then(() => null)]);
+  return Promise.race([reply.promise, Bun.sleep(waitMs).then(() => ({ timed_out: true }))]);
 }
 
 /** Chooses the preset's answer among the agent's options: allow picks the first allow_once, never allow_always;
@@ -132,10 +133,21 @@ export async function runRunner(id: string): Promise<void> {
         current.wire?.abort();
         return { interrupted: true, turn_id: current.turnId };
       case "steer": {
-        if (!current?.wire) return { status: "not_applied" };
-        const status = await current.wire.steer(String(req.message));
-        if (status === "applied") appendEvent(id, { turn_id: current.turnId, kind: "steered", steer_id: String(req.steer_id) });
-        return { status, turn_id: current.turnId };
+        // The runner alone decides where a steer ends up and writes its receipt, so a caller that stopped
+        // waiting (a `pending` answer) never queues the message a second time (spec: steering.mdx).
+        const turnId = current?.turnId;
+        const status = current?.wire ? await current.wire.steer(String(req.message)) : "not_applied";
+        let settled: Record<string, unknown>;
+        if (status === "not_applied") {
+          const turn = await withThreadLock(id, () => addTurn(id, String(req.message), req.summary));
+          settled = { thread: id, turn_id: turn.turn_id, delivery: "follow_up" };
+        } else {
+          if (status === "applied") appendEvent(id, { turn_id: turnId, kind: "steered", steer_id: String(req.steer_id) });
+          settled = { thread: id, turn_id: turnId, delivery: status === "applied" ? "steer" : "uncertain" };
+        }
+        mkdirSync(dirname(String(req.receipt_path)), { recursive: true });
+        writeJson(String(req.receipt_path), settled);
+        return settled;
       }
       case "pending":
         return { requests: [...pending.entries()].map(([request_id, p]) => ({ request_id, request_kind: "permission", title: p.ask.title, approval_kind: p.ask.approval_kind, options: p.ask.options })) };

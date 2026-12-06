@@ -132,6 +132,18 @@ test("a steer whose turn ends before it is answered is uncertain and is not queu
   expect(read.turn.response).toBe("ended first");
 });
 
+test("a steer not settled within the host's 10 s wait answers pending, and the runner's receipt says where it went", async () => {
+  const thread = await make({ harness: "block", prompt: "go" });
+  await until(thread, e => e.kind === "tool");
+  const pending = await fap.thread_send({ thread, message: "hold" });
+  expect(pending).toMatchObject({ delivery: "steer", status: "pending" });
+  expect((await fap.thread_send({ thread, message: "finish" })).delivery).toBe("steer");
+  const read = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(read.turn.response).toBe("done after hold");
+  expect(read.thread.turns).toBe(1);
+  expect(await Bun.file(pending.receipt_path).json()).toMatchObject({ delivery: "steer", turn_id: "t0001" });
+}, 30000);
+
 test("watch_command prints the turn and exits at idle", async () => {
   const made = await fap.thread_create({ harness: "fake", prompt: "w" });
   const watch = Bun.spawn(["sh", "-c", made.prompt.watch_command], { stdout: "pipe", env: process.env });
