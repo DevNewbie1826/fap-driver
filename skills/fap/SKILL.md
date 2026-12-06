@@ -77,7 +77,7 @@ A `thread_send` answers a new receipt; wait on it the same way. On an agent with
 | `thread_create` | Start a thread, and its first turn when `prompt` is given | `harness` (required), `prompt`, `name`, `cwd`, `model`, `reasoning`, `permission_preset`, `requests`, `idempotency_key` |
 | `thread_send` | Send a message: a new turn, a follow-up queued behind the running turn, or a steer into it | `thread`, `message`, `delivery` (`auto`, `follow_up` or `steer`), `expected_turn_id`, `idempotency_key` |
 | `thread_read` | Read the thread, its transcript and newest turn | `thread`, `wait_ms` (1 to 600000), `limit`, `view` (`messages` or `full`) |
-| `thread_list` | List threads of this workspace | `state` (`running`, `idle`, `archived`), `all_scope` |
+| `thread_list` | List threads of this workspace | `state`, a list of `running`, `idle`, `archived` (default `["running","idle"]`; pass `["archived"]` to find closed threads), `all_scope` |
 | `thread_interrupt` | Stop the running turn (it ends `interrupted`) | `thread`, `turn_id` |
 | `thread_close` | Stop the agent and archive the thread | `thread`, `graceful`, `force`, `wait_ms` |
 | `request_answer` | Answer an agent's permission request | `thread`, `request_id`, `option_id` |
