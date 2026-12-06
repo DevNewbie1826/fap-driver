@@ -72,6 +72,8 @@ test("read-only declines the command and sets the mapped session mode", async ()
 test("with requests: wait a caller answers the request through request_answer", async () => {
   const thread = await make({ harness: "fake", prompt: "tool", requests: "wait" });
   const request = await until(thread, e => e.kind === "request");
+  const runners = Bun.spawn(["pgrep", "-f", `cli.ts runner ${thread}`], { stdout: "pipe" });
+  expect((await new Response(runners.stdout).text()).trim().split("\n")).toHaveLength(1);
   expect((await fap.thread_read({ thread })).requests[0].request_id).toBe(request.request_id);
   const answered = await fap.request_answer({ thread, request_id: request.request_id, option_id: "no" });
   expect(answered.outcome).toBe("answered");

@@ -4,11 +4,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { control } from "./runner.ts";
+import { control, socketPath } from "./runner.ts";
 import { binaryIdentity, loadSpecs, presetsOf, type Spec } from "./specs.ts";
 import {
   PRESETS, addTurn, allThreads, appendEvent, eventsPath, now, readEvents, readJson, readResult, readThread, readTurn,
-  resultPath, runnerHolder, stateDir, threadDir, turnIds, withThreadLock, writeJson, writeThread, writeTurn,
+  resultPath, runnerHolder, runnerLockPath, stateDir, tryLock, threadDir, turnIds, withThreadLock, writeJson, writeThread, writeTurn,
   type Preset, type RequestsSetting, type ThreadRecord,
 } from "./state.ts";
 import { granted, probeAcp } from "./wire/acp.ts";
@@ -145,13 +145,18 @@ function receipt(id: string, turnId: string, delivery: string): Record<string, u
   };
 }
 
+/** Called under the thread lock with no live runner. The lock is written for the child at once, so no other
+ * call starts a second runner while this one boots. */
 function spawnRunner(id: string): void {
   const log = openSync(join(threadDir(id), "runner.log"), "a");
-  spawn(process.execPath, [CLI, "runner", id], { detached: true, stdio: ["ignore", log, log], env: process.env }).unref();
+  const child = spawn(process.execPath, [CLI, "runner", id], { detached: true, stdio: ["ignore", log, log], env: process.env });
+  child.unref();
+  if (child.pid !== undefined) tryLock(runnerLockPath(id), { sock: socketPath(id) }, child.pid);
 }
 /** A runner that died mid-turn leaves that turn `lost`; queued turns get a new runner (spec: receipts.mdx, When a watch ends). */
 export async function reconcile(id: string): Promise<void> {
   if (runnerHolder(id)) return;
+  if (!turnIds(id).some(t => ["queued", "running"].includes(readTurn(id, t).status))) return;
   await withThreadLock(id, () => {
     if (runnerHolder(id)) return;
     for (const turnId of turnIds(id)) {

@@ -80,9 +80,9 @@ export function alive(pid: number): boolean {
 
 /** An exclusive file lock holding its owner's pid; a lock whose owner died is taken over. The lock appears
  * whole through link(), so a reader never sees it empty and mistakes a live owner for a dead one. */
-export function tryLock(path: string, body: Record<string, unknown> = {}): boolean {
+export function tryLock(path: string, body: Record<string, unknown> = {}, pid = process.pid): boolean {
   const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, ...body }));
+  writeFileSync(tmp, JSON.stringify({ pid, ...body }));
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {

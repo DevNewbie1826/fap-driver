@@ -117,7 +117,7 @@ class TurnLog implements TurnSink {
 
 export async function runRunner(id: string): Promise<void> {
   const sock = socketPath(id);
-  if (!tryLock(runnerLockPath(id), { sock })) return;
+  if (runnerHolder(id)?.pid !== process.pid && !tryLock(runnerLockPath(id), { sock })) return;
   let current: { turnId: string; wire: Wire; interrupted: boolean } | undefined;
   const pending = new Map<string, Pending>();
   const cancelPending = () => { for (const p of [...pending.values()]) p.settle({ cancelled: true }, "cancelled", "agent"); };

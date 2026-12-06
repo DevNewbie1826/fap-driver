@@ -1,6 +1,6 @@
 import { watch } from "node:fs";
 import { reconcile } from "./ops.ts";
-import { readEvents, readTurn, runnerHolder, threadDir, turnIds } from "./state.ts";
+import { eventsPath, readEvents, readTurn, runnerHolder, turnIds } from "./state.ts";
 
 export interface FollowOptions { from_turn?: string; from_seq?: number; replay?: boolean; until_idle?: boolean; signal?: AbortSignal }
 type Event = Record<string, unknown>;
@@ -20,7 +20,7 @@ export async function* follow(id: string, options: FollowOptions = {}): AsyncGen
   };
   let seen = 0;
   const changed = { wake: () => {} };
-  const watcher = watch(threadDir(id), { recursive: true }, () => changed.wake());
+  const watcher = watch(eventsPath(id), () => changed.wake());
   try {
     for (;;) {
       await reconcile(id);
