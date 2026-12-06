@@ -1,0 +1,10 @@
+{
+  "fap": 1,
+  "id": "aside",
+  "label": "Aside (browser agent)",
+  "wire": "fap",
+  "command": ["bun", "./aside-fap.ts"],
+  "steer": false,
+  "resume": true,
+  "usage": "none"
+}

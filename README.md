@@ -43,7 +43,7 @@ await fap.thread_close({ thread: made.thread.thread })
 - **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
 - **codex**: install the ACP adapter `codex-acp` with Codex signed in. Preset: `full-access` (mode `agent-full-access`).
-- **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and steer to `aside session steer`. Aside prints nothing until its final answer, so a turn shows only its final text.
+- **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`. Aside prints nothing until its final answer (its session id arrives only with it), so a turn shows only its final text, and the spec offers no steer.
 - **your own agent**: put a spec file `<id>.json` in `~/.config/fap-driver/drivers/` (or the folder `FAP_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. [examples/echo.json](examples/echo.json) attaches the FAP minimal echo agent:
 
 ```sh
