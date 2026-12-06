@@ -1,0 +1,11 @@
+{
+  "fap": 1,
+  "id": "aside",
+  "label": "Aside (browser agent)",
+  "wire": "fap",
+  "command": ["bun", "./aside-fap.ts"],
+  "steer": true,
+  "resume": true,
+  "usage": "none",
+  "x_fap_driver": { "binary": "aside", "presets": ["full-access"] }
+}

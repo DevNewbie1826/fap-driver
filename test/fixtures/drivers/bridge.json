@@ -1,0 +1,1 @@
+{"fap":1,"id":"bridge","label":"Bridge to a missing agent","wire":"fap","command":["bun","../block-fap.ts"],"x_fap_driver":{"binary":"no-such-agent-binary","presets":["full-access"]}}

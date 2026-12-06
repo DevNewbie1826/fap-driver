@@ -1,0 +1,1 @@
+{"fap":1,"id":"twover","label":"Fake ACP listing v2 first","wire":"acp","command":["bun","../fake-acp.ts"],"acp":{"versions":[2,1]}}

@@ -1,0 +1,12 @@
+{
+  "fap": 1,
+  "id": "echo",
+  "label": "Echo",
+  "wire": "fap",
+  "command": [
+    "bun",
+    "./echo.ts"
+  ],
+  "steer": true,
+  "resume": true
+}

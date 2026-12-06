@@ -1,0 +1,26 @@
+{
+  "fap": 1,
+  "id": "claude",
+  "label": "Claude Code (ACP adapter)",
+  "wire": "acp",
+  "command": [
+    "claude-agent-acp",
+    "--hide-claude-auth"
+  ],
+  "acp": {
+    "versions": [
+      1
+    ],
+    "presets": {
+      "full-access": {
+        "mode": "default"
+      },
+      "accept-edits": {
+        "mode": "acceptEdits"
+      },
+      "read-only": {
+        "mode": "plan"
+      }
+    }
+  }
+}

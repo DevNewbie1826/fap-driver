@@ -1,0 +1,16 @@
+{
+  "name": "fap-driver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A thin FAP host with one universal ACP driver",
+  "bin": { "fap-driver": "src/cli.ts" },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}
