@@ -23,7 +23,7 @@ bun "$FAP/src/cli.ts" call harnesses
 
 ## Choose a harness
 
-`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. When it is unavailable, the row's `surfaces[0].reason` says why: `binary_not_found` (install the agent) or `probe_failed` (read `probe_error`).
+`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. When it is unavailable, each surface's `reason` says why and its `next_action` says what to do. Common reasons: `binary_not_found` (install the agent) and `probe_failed` (read `probe_error`).
 
 | harness | agent | needs on this machine |
 |---|---|---|
@@ -60,14 +60,17 @@ In the read:
 - `turn.response` is the agent's answer, and `turn.error` says what went wrong.
 - `items` holds the transcript.
 
-Then follow up, or close:
+To follow up, send another message. It answers a new receipt; wait on it the same way before you read or close. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
 
 ```sh
 echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FAP/src/cli.ts" call thread_send
-echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close
 ```
 
-A `thread_send` answers a new receipt; wait on it the same way. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
+When you are done, close the thread. Check `closed` in the answer, not only the exit code. While a turn is still running, a plain close answers `"closed": false, "reason": "turn_running"`. Then wait for the turn first, pass `"graceful": true` to let it finish, or pass `"force": true` to stop it.
+
+```sh
+echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close
+```
 
 ## The calls
 
@@ -95,7 +98,7 @@ A `thread_send` answers a new receipt; wait on it the same way. On an agent with
 - `watch_command`
 - `address`
 
-Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended.
+Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
 
 A steer that is still unsettled after 10 s answers `{"delivery":"steer","status":"pending","receipt_path":...}`. The file at `receipt_path` later says where it went. Do not resend it.
 
@@ -110,7 +113,7 @@ A steer that is still unsettled after 10 s answers `{"delivery":"steer","status"
 | `auto`, `read-only` | nothing; every request is declined |
 
 By default the preset answers each permission request at once. To answer them yourself:
-1. Create the thread with `"requests":"wait"`, which waits for an answer, or `{"answer_ms":60000}`, after which the preset answers.
+1. Create the thread with `"requests":"wait"`, which waits for an answer, or `"requests":{"answer_ms":60000}`, after which the preset answers.
 2. Each pending request appears in `thread_read` under `requests` and as a `request` line in the watch.
 3. Answer it: `{"thread":"summary","request_id":"r001-t0001","option_id":"<one of its options>"}` to `request_answer`.
 
