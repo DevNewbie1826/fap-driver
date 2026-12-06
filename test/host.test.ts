@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { connect } from "../src/sdk.ts";
+import { stateDir } from "../src/state.ts";
 
 let root: string;
 const fap = connect();
@@ -143,6 +144,24 @@ test("a steer not settled within the host's 10 s wait answers pending, and the r
   expect(read.thread.turns).toBe(1);
   expect(await Bun.file(pending.receipt_path).json()).toMatchObject({ delivery: "steer", turn_id: "t0001" });
 }, 30000);
+
+test("a steer refused after the thread closed fails instead of queuing a turn", async () => {
+  const thread = await make({ harness: "block", prompt: "go" });
+  await until(thread, e => e.kind === "tool");
+  const pending = await fap.thread_send({ thread, message: "holdno" });
+  expect(pending.status).toBe("pending");
+  const closed = await fap.thread_close({ thread, force: true });
+  expect(closed).toMatchObject({ closed: true, canceled_turns: [] });
+  expect((await fap.thread_read({ thread })).thread.turns).toBe(1);
+  expect(await Bun.file(pending.receipt_path).json()).toMatchObject({ delivery: "steer", status: "failed" });
+}, 30000);
+
+test("the state folder resolves to an absolute path, so a receipt path means one file to every process", () => {
+  const before = process.env.FAP_DRIVER_STATE!;
+  process.env.FAP_DRIVER_STATE = "relative-state";
+  expect(stateDir()).toBe(join(process.cwd(), "relative-state"));
+  process.env.FAP_DRIVER_STATE = before;
+});
 
 test("watch_command prints the turn and exits at idle", async () => {
   const made = await fap.thread_create({ harness: "fake", prompt: "w" });

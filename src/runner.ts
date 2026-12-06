@@ -139,8 +139,10 @@ export async function runRunner(id: string): Promise<void> {
         const status = current?.wire ? await current.wire.steer(String(req.message)) : "not_applied";
         let settled: Record<string, unknown>;
         if (status === "not_applied") {
-          const turn = await withThreadLock(id, () => addTurn(id, String(req.message), req.summary));
-          settled = { thread: id, turn_id: turn.turn_id, delivery: "follow_up" };
+          // A thread closed while the steer waited takes no follow-up: the steer fails instead.
+          const turn = await withThreadLock(id, () => readThread(id).archived ? null : addTurn(id, String(req.message), req.summary));
+          settled = turn ? { thread: id, turn_id: turn.turn_id, delivery: "follow_up" }
+            : { thread: id, delivery: "steer", status: "failed", reason: "The thread was closed before the steer could be queued." };
         } else {
           if (status === "applied") appendEvent(id, { turn_id: turnId, kind: "steered", steer_id: String(req.steer_id) });
           settled = { thread: id, turn_id: turnId, delivery: status === "applied" ? "steer" : "uncertain" };
