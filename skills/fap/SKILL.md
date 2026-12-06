@@ -1,0 +1,139 @@
+---
+name: fap
+description: Hand work to a coding agent (Claude Code, Codex, OpenCode, Antigravity agy, Aside) in the background through the fap-driver FAP host, then wait for and read its answer. Use when asked to delegate a task to another agent, run an agent in the background, "ask agy/codex/claude/opencode/aside to ...", start/steer/interrupt/close an agent thread, or check which agents this machine can run.
+---
+
+# fap: run coding agents through the fap-driver host
+
+fap-driver is a small [FAP](https://github.com/sisyphuslabs/fap) host. You create a **thread** on an agent (a **harness**), send it messages, and wait on a **receipt** until the turn ends. Then you read the answer. The calls are the same for every agent.
+
+## Setup
+
+- Install [Bun](https://bun.sh) 1.4 or newer. Nothing else is needed.
+- `FAP` below is the root of the fap-driver repository, two folders above this file:
+
+```sh
+FAP=/path/to/fap-driver
+bun "$FAP/src/cli.ts" call harnesses
+```
+
+- Every call prints one JSON answer. The exit code is `0` when it answers `{"kind":"ok",...}` and `1` when it answers `{"kind":"error","error":{"code","message","next_action?","details?"}}`.
+- Pass parameters as one JSON object, either on stdin or as the argument after the op.
+- Run every call **from the same folder**. A thread belongs to the folder (workspace) it was created in. From another folder a call answers `scope_denied` unless you pass `"all_scope": true`. Set `FAP_DRIVER_WORKSPACE=<folder>` to pin the workspace.
+
+## Choose a harness
+
+`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. When it is unavailable, each surface's `reason` says why and its `next_action` says what to do. Common reasons: `binary_not_found` (install the agent) and `probe_failed` (read `probe_error`).
+
+| harness | agent | needs on this machine |
+|---|---|---|
+| `claude` | Claude Code over ACP | `claude-agent-acp` on `PATH`, Claude Code signed in |
+| `codex` | Codex over ACP | `codex-acp` on `PATH`, Codex signed in |
+| `opencode` | OpenCode over ACP | `opencode` on `PATH`, a provider configured |
+| `agy` | Antigravity CLI over ACP | `agy` 1.5 or newer, signed in |
+| `aside` | Aside browser agent | the Aside app and `aside` CLI, signed in |
+
+Each row's `capabilities` says what it takes:
+- `presets`: the permission levels it offers.
+- `steer`: whether a message can go into a running turn.
+- `resume`: whether a later turn continues the same conversation.
+
+## Hand a job to an agent and read the result
+
+```sh
+# 1. Create a thread with the first prompt. The answer's "prompt" is the turn's receipt.
+echo '{"harness":"agy","name":"summary","prompt":"Summarize README.md in three bullet points."}' |
+  bun "$FAP/src/cli.ts" call thread_create
+
+# 2. Wait for the turn to end: run the receipt's watch_command (prompt.watch_command).
+#    It prints one line per event and exits after "idle". Run it in the background if you have other work.
+#    Lines: turn_started, tool, assistant, request, turn_ended <turn> <status> <answer or error>, idle
+
+# 3. Read the answer.
+echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_read
+```
+
+Instead of step 2, you can block in one call: `{"thread":"summary","wait_ms":600000}` waits up to 10 minutes for the turns to end, then reads. The answer's `wait.ended` says whether they did.
+
+In the read:
+- `turn.status` is the newest turn's status: `success`, `error`, `interrupted`, `canceled` or `lost`. While it runs it is `queued` or `running`.
+- `turn.response` is the agent's answer, and `turn.error` says what went wrong.
+- `items` holds the transcript.
+
+To follow up, send another message. It answers a new receipt; wait on it the same way before you read or close. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
+
+```sh
+echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FAP/src/cli.ts" call thread_send
+```
+
+When you are done, close the thread. Check `closed` in the answer, not only the exit code. While a turn is still running, a plain close answers `"closed": false, "reason": "turn_running"`. Then wait for the turn first, pass `"graceful": true` to let it finish, or pass `"force": true` to stop it.
+
+```sh
+echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close
+```
+
+## The calls
+
+| op | what it does | main parameters |
+|---|---|---|
+| `harnesses` | List agents and what each offers | `refresh` (ask each agent again) |
+| `thread_create` | Start a thread, and its first turn when `prompt` is given | `harness` (required), `prompt`, `name`, `cwd`, `model`, `reasoning`, `permission_preset`, `requests`, `idempotency_key` |
+| `thread_send` | Send a message: a new turn, a follow-up queued behind the running turn, or a steer into it | `thread`, `message`, `delivery` (`auto`, `follow_up` or `steer`), `expected_turn_id`, `idempotency_key` |
+| `thread_read` | Read the thread, its transcript and newest turn | `thread`, `wait_ms` (1 to 600000), `limit`, `view` (`messages` or `full`) |
+| `thread_list` | List threads of this workspace | `state`, a list of `running`, `idle`, `archived` (default `["running","idle"]`; pass `["archived"]` to find closed threads), `all_scope` |
+| `thread_interrupt` | Stop the running turn (it ends `interrupted`) | `thread`, `turn_id` |
+| `thread_close` | Stop the agent and archive the thread | `thread`, `graceful`, `force`, `wait_ms` |
+| `request_answer` | Answer an agent's permission request | `thread`, `request_id`, `option_id` |
+
+- `thread` takes the thread id, its `name`, 8 or more leading characters of the id, or a receipt's `address`.
+- An unknown parameter is refused with `invalid_arguments`. A parameter this host doesn't offer, such as `fork_from` or `content`, is refused with `unsupported` and a `details.reason`.
+
+## Receipts
+
+`thread_create` (under `prompt`) and `thread_send` answer a receipt:
+- `turn_id`
+- `delivery`: `new_turn`, `follow_up`, `steer`, or `uncertain` (a steer that may or may not have reached the turn)
+- `result_path`: the turn's `result.json`, written once when the turn ends
+- `events_path`
+- `watch_command`
+- `address`
+
+Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
+
+A steer that is still unsettled after 10 s answers `{"delivery":"steer","status":"pending","receipt_path":...}`. The file at `receipt_path` later says where it went. Do not resend it.
+
+## Permission levels
+
+`permission_preset` sets how much an agent may do without asking. You can only pick a preset the harness lists in `capabilities.presets`:
+
+| preset | the host allows without asking |
+|---|---|
+| `full-access` | commands, file changes and other permissions (the default when offered) |
+| `accept-edits` | file changes only |
+| `auto`, `read-only` | nothing; every request is declined |
+
+By default the preset answers each permission request at once. To answer them yourself:
+1. Create the thread with `"requests":"wait"`, which waits for an answer, or `"requests":{"answer_ms":60000}`, after which the preset answers.
+2. Each pending request appears in `thread_read` under `requests` and as a `request` line in the watch.
+3. Answer it: `{"thread":"summary","request_id":"r001-t0001","option_id":"<one of its options>"}` to `request_answer`.
+
+## When something fails
+
+Act on `error.next_action` when it is present.
+
+| you see | meaning | do |
+|---|---|---|
+| `invalid_arguments` | a parameter is missing, mistyped or unknown (`details.accepted` lists the names) | fix the call |
+| `harness_unavailable` | the agent's program isn't installed, or its first answer failed | install it; check `harnesses` |
+| `unsupported` | the harness lacks that preset, steer, surface or parameter (`details.supported`, `details.reason`) | choose what it lists, e.g. `delivery: "follow_up"` instead of a steer |
+| `not_found`, `ambiguous_target` | the `thread` value matched nothing, or several threads | use `thread_list`, or the whole id |
+| `scope_denied` | the thread was created from another folder | run from that folder, or pass `"all_scope": true` |
+| `name_conflict` | a live thread already has that name | choose another name |
+| `idempotency_conflict` | the key was used with other arguments | use a new key |
+| `closed` | the thread is archived. Its name is freed at close, so address it by its id; a name answers `not_found` | create a new thread |
+| `message_too_large` | over 32768 bytes | put the text in a file and name the file |
+| turn `error` with `error_kind: "auth_required"` | the agent isn't signed in on this machine | sign it in with its own login, then send again |
+| turn `error` with `harness_status` | the agent stopped early (`refusal`, `max_tokens`, ...) | read `turn.error`; rephrase or split the task |
+| turn `lost` | the host's background runner died mid-turn | send the message again |
+
+A turn that is stuck can be stopped with `thread_interrupt`. `thread_close` with `"force":true` stops it and drops any queued turns.

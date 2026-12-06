@@ -50,6 +50,10 @@ await fap.thread_close({ thread: made.thread.thread })
 FAP_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create <<< '{"harness":"echo","prompt":"hi"}'
 ```
 
+### For agents
+
+[skills/fap/SKILL.md](skills/fap/SKILL.md) is a skill that teaches any coding agent to use this host. It covers handing a job to another agent, waiting on the receipt, reading the answer, permissions and failures.
+
 ## What it implements
 
 The core every FAP host must offer ([schema.mdx, What a host must offer](https://github.com/sisyphuslabs/fap/blob/main/docs/protocol/schema.mdx)):
