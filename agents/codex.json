@@ -1,0 +1,19 @@
+{
+  "fap": 1,
+  "id": "codex",
+  "label": "Codex (ACP adapter)",
+  "wire": "acp",
+  "command": [
+    "codex-acp"
+  ],
+  "acp": {
+    "versions": [
+      1
+    ],
+    "presets": {
+      "full-access": {
+        "mode": "agent-full-access"
+      }
+    }
+  }
+}

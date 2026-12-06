@@ -1,0 +1,22 @@
+{
+  "fap": 1,
+  "id": "agy",
+  "label": "Antigravity CLI",
+  "wire": "acp",
+  "command": [
+    "agy",
+    "--mode=default",
+    "acp",
+    "--disable-telemetry",
+    "--log-file",
+    "/dev/null"
+  ],
+  "env": {
+    "AGY_CLI_DISABLE_AUTO_UPDATE": "1"
+  },
+  "acp": {
+    "versions": [
+      1
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+{"fap":1,"id":"block","label":"Blocking FAP","wire":"fap","command":["bun","../block-fap.ts"],"steer":true}

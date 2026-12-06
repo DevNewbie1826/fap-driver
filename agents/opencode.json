@@ -1,0 +1,15 @@
+{
+  "fap": 1,
+  "id": "opencode",
+  "label": "OpenCode",
+  "wire": "acp",
+  "command": [
+    "opencode",
+    "acp"
+  ],
+  "acp": {
+    "versions": [
+      1
+    ]
+  }
+}

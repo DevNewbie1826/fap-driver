@@ -1,0 +1,149 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connect } from "../src/sdk.ts";
+
+let root: string;
+const fap = connect();
+const make = async (params: Record<string, unknown>) => {
+  const made = await fap.thread_create(params);
+  if (made.kind !== "ok") throw new Error(JSON.stringify(made));
+  return made.thread.thread as string;
+};
+/** Resolves at the first event of the thread that matches, so a test acts only once the agent is really in its turn. */
+async function until(thread: string, match: (e: Record<string, unknown>) => boolean) {
+  for await (const e of fap.events({ thread, replay: true })) if (match(e)) return e;
+  throw new Error("stream ended");
+}
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "fap-driver-test-"));
+  process.env.FAP_DRIVER_STATE = join(root, "state");
+  process.env.FAP_DRIVER_DRIVERS = join(import.meta.dir, "fixtures", "drivers");
+  process.env.FAP_DRIVER_WORKSPACE = root;
+  writeFileSync(join(root, "note.txt"), "inside");
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("harnesses lists the ACP and FAP specs and rejects a wire this host does not serve", async () => {
+  const list = await fap.harnesses();
+  const fake = list.harnesses.find((h: any) => h.id === "fake");
+  expect(fake.available).toBe(true);
+  expect(fake.surfaces[0].id).toBe("acp-v1");
+  expect(fake.surfaces[0].acp.agent.name).toBe("fake-acp");
+  expect(fake.capabilities.presets).toEqual(["full-access", "read-only"]);
+  expect(fake.capabilities.resume).toBe(true);
+  expect(list.rejected.map((r: any) => r.reason)).toContain('FAP spec: wire: must be fap or acp (this host does not serve "terminal")');
+});
+
+test("an ACP turn folds updates into the answer and usage, and a second runner resumes the session", async () => {
+  const thread = await make({ harness: "fake", prompt: "one" });
+  const first = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(first.turn.status).toBe("success");
+  expect(first.turn.response).toBe("session:s-1 said:one");
+  expect(first.turn.usage.total_tokens).toBe(10);
+  expect(first.thread.session_id).toBe("s-1");
+  await fap.thread_send({ thread, message: "two" });
+  const second = await fap.thread_read({ thread, wait_ms: 20000 });
+  // The next runner loaded s-1 (its replayed update is not this turn's) instead of opening s-2.
+  expect(second.turn.response).toBe("session:s-1 said:two");
+  expect((await fap.thread_close({ thread })).reason).toBe("closed");
+});
+
+test("the preset answers a permission request with allow_once, never allow_always, and records the pair", async () => {
+  const thread = await make({ harness: "fake", prompt: "tool" });
+  const read = await fap.thread_read({ thread, wait_ms: 20000, view: "full" });
+  expect(read.turn.response).toBe("picked:once");
+  const resolved = await until(thread, e => e.kind === "request_resolved");
+  expect(resolved).toMatchObject({ outcome: "auto", answer: { option_id: "once" }, by: { actor: "preset" } });
+  expect(read.items.filter((i: any) => i.role === "tool").map((i: any) => i.content)).toEqual(['{"command":"ls"}', "ran"]);
+});
+
+test("read-only declines the command and sets the mapped session mode", async () => {
+  const thread = await make({ harness: "fake", prompt: "tool", permission_preset: "read-only" });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("picked:no");
+  expect((await fap.thread_read({ thread })).turn.failures.count).toBe(1);
+  await fap.thread_send({ thread, message: "mode" });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("mode:plan");
+  expect((await fap.thread_create({ harness: "fake", permission_preset: "auto" })).error.code).toBe("unsupported");
+});
+
+test("with requests: wait a caller answers the request through request_answer", async () => {
+  const thread = await make({ harness: "fake", prompt: "tool", requests: "wait" });
+  const request = await until(thread, e => e.kind === "request");
+  expect((await fap.thread_read({ thread })).requests[0].request_id).toBe(request.request_id);
+  const answered = await fap.request_answer({ thread, request_id: request.request_id, option_id: "no" });
+  expect(answered.outcome).toBe("answered");
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("picked:no");
+  expect((await fap.request_answer({ thread, request_id: request.request_id, option_id: "once" })).error.code).toBe("already_answered");
+});
+
+test("file reads stay inside the thread's folder", async () => {
+  const thread = await make({ harness: "fake", prompt: `read ${join(root, "note.txt")}` });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("content:inside");
+  await fap.thread_send({ thread, message: "read /etc/hostname" });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("error:-32602");
+  await fap.thread_send({ thread, message: `read ${join(root, "missing.txt")}` });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("error:-32002");
+});
+
+test("an ACP stop reason other than end_turn ends the turn error with harness_status", async () => {
+  const thread = await make({ harness: "fake", prompt: "refuse" });
+  const read = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(read.turn.status).toBe("error");
+  expect(read.turn.harness_status).toBe("refusal");
+});
+
+test("thread_interrupt sends session/cancel and the turn ends interrupted", async () => {
+  const thread = await make({ harness: "fake", prompt: "block" });
+  await until(thread, e => e.kind === "tool");
+  expect((await fap.thread_interrupt({ thread })).interrupted).toBe(true);
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("interrupted");
+  expect((await fap.thread_interrupt({ thread })).interrupted).toBe(false);
+});
+
+test("a FAP thread queues a follow-up behind the running turn, steers it, and close refuses while it runs", async () => {
+  const thread = await make({ harness: "block", prompt: "go", name: "blocker" });
+  await until(thread, e => e.kind === "tool");
+  const queued = await fap.thread_send({ thread: "blocker", message: "later", delivery: "follow_up" });
+  expect(queued).toMatchObject({ delivery: "follow_up", turn_id: "t0002" });
+  expect((await fap.thread_send({ thread, message: "a" })).delivery).toBe("steer");
+  expect((await fap.thread_close({ thread })).reason).toBe("turn_running");
+  expect((await fap.thread_send({ thread, message: "finish", delivery: "steer", expected_turn_id: "t0001" })).delivery).toBe("steer");
+  await until(thread, e => e.kind === "turn_ended" && e.turn_id === "t0001");
+  const closed = await fap.thread_close({ thread, force: true });
+  expect(closed.closed).toBe(true);
+  const read = await fap.thread_read({ thread });
+  expect(read.thread.status).toBe("archived");
+  expect((await fap.thread_send({ thread, message: "x" })).error.code).toBe("closed");
+  expect((await fap.thread_close({ thread })).reason).toBe("already_closed");
+});
+
+test("watch_command prints the turn and exits at idle", async () => {
+  const made = await fap.thread_create({ harness: "fake", prompt: "w" });
+  const watch = Bun.spawn(["sh", "-c", made.prompt.watch_command], { stdout: "pipe", env: process.env });
+  const lines = (await new Response(watch.stdout).text()).trim().split("\n");
+  expect(await watch.exited).toBe(0);
+  expect(lines[0]).toStartWith("turn_started t0001");
+  expect(lines).toContain(`turn_ended t0001 success session:s-1 said:w`);
+  expect(lines.at(-1)).toBe("idle");
+});
+
+test("refusals: unknown and left-out parameters, keyed repeats, names and scope", async () => {
+  expect((await fap.thread_create({ harness: "fake", bogus: 1 })).error.code).toBe("invalid_arguments");
+  expect((await fap.thread_create({ harness: "fake", fork_from: "x" })).error).toMatchObject({ code: "unsupported", details: { reason: "fork_from_unsupported" } });
+  expect((await fap.thread_create({})).error.details.harnesses).toContain("fake");
+  const a = await fap.thread_create({ harness: "fake", name: "keyed", idempotency_key: "k1" });
+  const b = await fap.thread_create({ harness: "fake", name: "keyed", idempotency_key: "k1" });
+  expect(b.thread.thread).toBe(a.thread.thread);
+  expect((await fap.thread_create({ harness: "fake", name: "other", idempotency_key: "k1" })).error.code).toBe("idempotency_conflict");
+  expect((await fap.thread_create({ harness: "fake", name: "keyed" })).error.code).toBe("name_conflict");
+  expect((await fap.thread_read({ thread: "nope-nope-nope" })).error.code).toBe("not_found");
+  expect((await fap.call("thread_fork", {})).error.details.op).toBe("thread_fork");
+  expect((await fap.thread_read({ thread: "keyed", wait_ms: 0 })).error.code).toBe("invalid_arguments");
+  process.env.FAP_DRIVER_WORKSPACE = tmpdir();
+  expect((await fap.thread_read({ thread: "keyed" })).error.code).toBe("scope_denied");
+  expect((await fap.thread_read({ thread: "keyed", all_scope: true })).kind).toBe("ok");
+  process.env.FAP_DRIVER_WORKSPACE = root;
+});

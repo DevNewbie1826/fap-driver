@@ -1,2 +1,88 @@
 # fap-driver
-Thin universal FAP ACP driver
+
+A thin [FAP](https://github.com/sisyphuslabs/fap) host with one universal ACP driver. A caller creates a thread on an agent, sends it messages, waits on a receipt and reads the answer. The same calls work for every agent below. Four of them attach through ACP with one spec file each and no per-agent code. Aside, which has no ACP, goes through one small converter that speaks the FAP wire.
+
+| Agent | Spec | Launches | Wire |
+|---|---|---|---|
+| Claude Code (`claude`) | [agents/claude.json](agents/claude.json) | `claude-agent-acp` | ACP |
+| Codex (`codex`) | [agents/codex.json](agents/codex.json) | `codex-acp` | ACP |
+| OpenCode (`opencode`) | [agents/opencode.json](agents/opencode.json) | `opencode acp` | ACP |
+| Antigravity (`agy`, 1.5 or newer) | [agents/agy.json](agents/agy.json) | `agy --mode=default acp` | ACP |
+| Aside (`aside`) | [agents/aside.json](agents/aside.json) | `bun agents/aside-fap.ts` (wraps `aside exec --json`) | FAP |
+
+It needs [Bun](https://bun.sh) 1.4 or newer and no packages at run time.
+
+## Run it
+
+```sh
+git clone https://github.com/DevNewbie1826/fap-driver && cd fap-driver
+bun src/cli.ts call harnesses            # which agents this machine can run, and why not
+echo '{"harness":"opencode","prompt":"Reply with: pong"}' | bun src/cli.ts call thread_create
+```
+
+The create answers a receipt. Run its `watch_command`: it prints one line per event and exits after `idle`. Then read the turn:
+
+```sh
+echo '{"thread":"opencode-1a2b3c4d","wait_ms":120000}' | bun src/cli.ts call thread_read
+```
+
+From code:
+
+```ts
+import { connect } from "./src/sdk.ts"
+const fap = connect()
+const made = await fap.thread_create({ harness: "agy", prompt: "Summarize README.md" })
+const read = await fap.thread_read({ thread: made.thread.thread, wait_ms: 120_000 })
+console.log(read.turn.status, read.turn.response)
+await fap.thread_close({ thread: made.thread.thread })
+```
+
+### Each agent
+
+- **opencode**: install OpenCode and configure a provider for it as usual. `bun src/cli.ts call harnesses` shows it available once `opencode acp` answers `initialize`.
+- **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
+- **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
+- **codex**: install the ACP adapter `codex-acp` with Codex signed in. Preset: `full-access` (mode `agent-full-access`).
+- **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and steer to `aside session steer`. Aside prints nothing until its final answer, so a turn shows only its final text.
+- **your own agent**: put a spec file `<id>.json` in `~/.config/fap-driver/drivers/` (or the folder `FAP_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. [examples/echo.json](examples/echo.json) attaches the FAP minimal echo agent:
+
+```sh
+FAP_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create <<< '{"harness":"echo","prompt":"hi"}'
+```
+
+## What it implements
+
+The core every FAP host must offer ([schema.mdx, What a host must offer](https://github.com/sisyphuslabs/fap/blob/main/docs/protocol/schema.mdx)):
+
+- `harnesses`, `thread_create`, `thread_send`, `thread_read`, `thread_list`, `thread_interrupt`, `thread_close`, and `request_answer`, which the ACP wire needs. Every call answers `{ kind: "ok", ... }` or `{ kind: "error", error: { code, message, next_action?, details? } }`.
+- Receipts with `result_path`, `events_path` and `watch_command`, and idempotency keys on create and send.
+- Follow-ups queue behind the running turn and run one at a time. `delivery: "auto"` steers where the harness lists `steer: true`.
+- The permission presets each spec maps. The preset answers an agent's permission request at once by default, picking `allow_once` and never `allow_always`. With `requests: "wait"` or `{ answer_ms }` a caller answers it through `request_answer`. Each request is logged as a `request` and `request_resolved` pair.
+- The FAP wire (`hello`/`prompt`/`steer`/`abort`, a `session` frame resumes the next process) and the ACP wire, version 1. On ACP the host probes `initialize`; opens, resumes or loads sessions; sets the preset's mode and config options and the model; and maps `session/update` to events. It maps stop reasons to turn statuses, sends `session/cancel` on interrupt and `session/close` on stop, and serves `fs/read_text_file` and `fs/write_text_file` inside the thread's folder.
+
+State lives in `~/.local/state/fap-driver` (`FAP_DRIVER_STATE`): `threads/<id>/thread.json`, `events.ndjson` and `turns/<turn>/result.json`. Each thread runs its turns in a background runner (`src/runner.ts`) that exits when the queue is empty. A thread is seen only from its workspace, the folder `FAP_DRIVER_WORKSPACE` names or else the current folder, unless a call passes `all_scope: true`.
+
+### Left out, and answered as such
+
+Kept thin on purpose. Every part below is refused with `unsupported` and a `details.reason` or `details.op`, never ignored:
+
+- The optional ops (`thread_retract`, `thread_set_model`, `thread_rename`, `models`, `sessions`, `account_login`, `fleet`, `devices` and the rest), other machines (links), and the terminal wire (a spec with `wire: "terminal"` is listed under `rejected`).
+- `thread_create` fields beyond the basics (`content`, `alias`, `fork_from`, `json_schema`, `mcp_servers`, `add_dirs`, `system_prompt`, `skills`, `checks` and so on).
+- ACP v2, ACP terminals (the host doesn't declare `terminal`), elicitation, steering an ACP agent, and events vocabulary 2 (the stream is vocabulary 1, plus the `request` pair).
+
+Where the spec disagrees with itself, this host picks one reading:
+
+- A frame that arrives after its turn ended is dropped, as `events.mdx` "Rules of the stream" and `overview.mdx` say, not carried into the next turn as `prompt-turn.mdx` "Ending a turn" says.
+- `wire` takes `fap` and `acp`, the values `spec-files.mdx` lists. `errors.mdx` names only `fap` and `terminal`.
+
+## Tests
+
+```sh
+bun test
+```
+
+The tests drive the host through the SDK against a stand-in ACP agent ([test/fixtures/fake-acp.ts](test/fixtures/fake-acp.ts)) and a stand-in FAP agent. They cover session resume, permission presets and `request_answer`, file reads inside the root, interrupt, follow-up and steer, close, `watch_command`, and the refusals.
+
+## License
+
+Parts are adapted from [ovis](https://github.com/ovis-sh/ovis) (MIT) and the [FAP](https://github.com/sisyphuslabs/fap) examples (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
