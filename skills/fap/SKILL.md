@@ -32,6 +32,7 @@ OpenCode with `probe_error` "Database is not empty and has no session table": it
 
 ```sh
 export XDG_DATA_HOME=$(mktemp -d)
+unset OPENCODE_DB   # if set, it names the database file directly and would keep the old one
 bun "$FAP/src/cli.ts" call harnesses '{"refresh":true}'   # opencode now reads "available": true
 ```
 

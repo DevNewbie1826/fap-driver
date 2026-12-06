@@ -17,6 +17,7 @@ It needs [Bun](https://bun.sh) 1.4 or newer and no packages at run time.
 ```sh
 git clone https://github.com/DevNewbie1826/fap-driver && cd fap-driver
 bun src/cli.ts call harnesses            # which agents this machine can run, and why not
+# opencode "probe_failed" with "Database is not empty..."? Apply the opencode note under "Each agent" first.
 echo '{"harness":"opencode","prompt":"Reply with: pong"}' | bun src/cli.ts call thread_create -
 ```
 
@@ -43,6 +44,7 @@ await fap.thread_close({ thread: made.thread.thread })
 
   ```sh
   export XDG_DATA_HOME=$(mktemp -d)
+  unset OPENCODE_DB   # if set, it names the database file directly and would keep the old one
   bun src/cli.ts call harnesses '{"refresh":true}'   # opencode now reads "available": true
   ```
 
