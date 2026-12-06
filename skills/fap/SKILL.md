@@ -20,23 +20,49 @@ bun "$FAP/src/cli.ts" call harnesses
 - Every call prints one JSON answer. The exit code is `0` when it answers `{"kind":"ok",...}` and `1` when it answers `{"kind":"error","error":{"code","message","next_action?","details?"}}`.
 - Pass parameters as one JSON object: as the argument after the op (`call thread_read '{"thread":"summary"}'`), or on stdin with `-` as that argument (`echo '{...}' | bun "$FAP/src/cli.ts" call thread_read -`). With no argument the call takes `{}` and never reads stdin.
 - Run every call **from the same folder**. A thread belongs to the folder (workspace) it was created in. From another folder a call answers `scope_denied` unless you pass `"all_scope": true`. Set `FAP_DRIVER_WORKSPACE=<folder>` to pin the workspace.
+- Thread state lives in `~/.local/state/fap-driver` unless `FAP_DRIVER_STATE=<folder>` names another. That covers threads, events, results and cached agent probes. Set it for every call of a job (`export FAP_DRIVER_STATE=...`): a call without it looks in the default folder and won't find the threads.
 
 ## Choose a harness
 
-`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. When it is unavailable, each surface's `reason` says why and its `next_action` says what to do. Common reasons: `binary_not_found` (install the agent) and `probe_failed` (read `probe_error`).
+`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. `available` means the agent's program was found and, for an ACP agent, it answered its last `initialize` probe. It does **not** check sign-in, so an available agent can still fail its first turn with `error_kind: "auth_required"` (see Signing in).
+
+When a row is unavailable, each surface's `reason` says why and its `next_action` says what to do. Common reasons: `binary_not_found` (install the agent) and `probe_failed` (read `probe_error`). The probe answer is cached; pass `{"refresh":true}` after fixing the cause.
+
+OpenCode with `probe_error` "Database is not empty and has no session table": its local database is in a state `opencode acp` can't open. Leave that database alone and give OpenCode a fresh data folder for these calls. Use the same value on every call, because the agent inherits the call's environment:
+
+```sh
+export XDG_DATA_HOME=$(mktemp -d)
+bun "$FAP/src/cli.ts" call harnesses '{"refresh":true}'   # opencode now reads "available": true
+```
+
+A fresh data folder holds none of OpenCode's saved logins. Configure the provider in OpenCode's config file, with its key from an environment variable, or run `opencode auth login` with the same `XDG_DATA_HOME`.
 
 | harness | agent | needs on this machine |
 |---|---|---|
 | `claude` | Claude Code over ACP | `claude-agent-acp` on `PATH`, Claude Code signed in |
 | `codex` | Codex over ACP | `codex-acp` on `PATH`, Codex signed in |
 | `opencode` | OpenCode over ACP | `opencode` on `PATH`, a provider configured |
-| `agy` | Antigravity CLI over ACP | `agy` 1.5 or newer, signed in |
+| `agy` | Antigravity CLI over ACP | `agy` 1.5 or newer, signed in; offers only `full-access` (see Permission levels) |
 | `aside` | Aside browser agent | the Aside app and `aside` CLI, signed in |
 
 Each row's `capabilities` says what it takes:
 - `presets`: the permission levels it offers.
 - `steer`: whether a message can go into a running turn.
 - `resume`: whether a later turn continues the same conversation.
+
+### Signing in
+
+The host never signs an agent in. Do it once per machine with the agent's own login, then send again:
+
+| harness | sign in with |
+|---|---|
+| `claude` | `claude` (it opens a browser login on first run), or `claude auth login`, or set `ANTHROPIC_API_KEY` |
+| `codex` | `codex login` (browser), `codex login --device-auth` on a machine without a browser, or `printenv OPENAI_API_KEY \| codex login --with-api-key` |
+| `opencode` | `opencode auth login`, or a provider with its key in OpenCode's config |
+| `agy` | a person runs `agy` once and signs in with Google (a personal or Google Cloud account). The account may also need a one-time verification; until then every answer is the text "Verification Required". Without a person, use a Gemini API key instead: put `{"modelProvider":"gemini"}` in `~/.gemini/antigravity-cli/settings.json` and set `GEMINI_API_KEY` in the environment of every call. The key alone, without that setting, still answers `auth_required` |
+| `aside` | `aside login`, confirmed in the Aside app (Settings > Account > Devices) |
+
+Browser and OAuth logins need a person. An agent running headless can't complete them by itself, so ask the user to sign the agent in, or use an API-key method where the agent offers one.
 
 ## Hand a job to an agent and read the result
 
@@ -57,7 +83,7 @@ Instead of step 2, you can block in one call: `{"thread":"summary","wait_ms":600
 
 In the read:
 - `turn.status` is the newest turn's status: `success`, `error`, `interrupted`, `canceled` or `lost`. While it runs it is `queued` or `running`.
-- `turn.response` is the agent's answer, and `turn.error` says what went wrong.
+- `turn.response` is the agent's answer, and `turn.error` says what went wrong. Some agents write file references as markdown links, such as `[README.md](file:///abs/path/README.md)` from agy. Strip or rewrite them if you need plain text.
 - `items` holds the transcript.
 
 To follow up, send another message. It answers a new receipt; wait on it the same way before you read or close. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
@@ -98,13 +124,13 @@ echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close -
 - `watch_command`
 - `address`
 
-Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
+Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. It is a shell command that starts with an environment assignment (`FAP_DRIVER_STATE='...' bun ...`). Run it through a shell: `sh -c "$watch_command"`, and for a time limit `timeout 600 sh -c "$watch_command"`. Passed straight to `timeout` or `exec`, it exits 127. Or skip it and block with `thread_read` and `wait_ms`. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
 
 A steer that is still unsettled after 10 s answers `{"delivery":"steer","status":"pending","receipt_path":...}`. The file at `receipt_path` later says where it went. Do not resend it.
 
 ## Permission levels
 
-`permission_preset` sets how much an agent may do without asking. You can only pick a preset the harness lists in `capabilities.presets`:
+`permission_preset` sets how much an agent may do without asking. You can only pick a preset the harness lists in `capabilities.presets`. Any other is refused with `unsupported` and `details.supported`. A harness that lists only `full-access`, such as agy, can't be run restricted: a create without a preset runs `full-access`, and `"read-only"` is refused. Give such an agent only jobs you would let it do with full access.
 
 | preset | the host allows without asking |
 |---|---|
@@ -132,7 +158,7 @@ Act on `error.next_action` when it is present.
 | `idempotency_conflict` | the key was used with other arguments | use a new key |
 | `closed` | the thread is archived. Its name is freed at close, so address it by its id; a name answers `not_found` | create a new thread |
 | `message_too_large` | over 32768 bytes | put the text in a file and name the file |
-| turn `error` with `error_kind: "auth_required"` | the agent isn't signed in on this machine | sign it in with its own login, then send again |
+| turn `error` with `error_kind: "auth_required"` | the agent isn't signed in on this machine (even though `harnesses` shows it available) | sign it in (see Signing in), then send again |
 | turn `error` with `harness_status` | the agent stopped early (`refusal`, `max_tokens`, ...) | read `turn.error`; rephrase or split the task |
 | turn `lost` | the host's background runner died mid-turn | send the message again |
 
