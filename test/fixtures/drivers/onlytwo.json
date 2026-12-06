@@ -1,0 +1,1 @@
+{"fap":1,"id":"onlytwo","label":"Fake ACP listing only v2","wire":"acp","command":["bun","../fake-acp.ts"],"acp":{"versions":[2]}}

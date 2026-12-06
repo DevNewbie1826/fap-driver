@@ -86,8 +86,9 @@ export function loadSpecs(): { specs: Spec[]; rejected: Rejected[] } {
       const program = findProgram(command[0]!);
       const script = command[1];
       const agent = (raw.x_fap_driver as Spec["x_fap_driver"])?.binary;
-      const binary = !program ? null : agent !== undefined ? findProgram(agent)
+      const bridge = !program ? null
         : INTERPRETERS.has(basename(command[0]!)) && script !== undefined && isAbsolute(script) ? (existsSync(script) ? script : null) : program;
+      const binary = bridge && agent !== undefined ? findProgram(agent) : bridge;
       byId.set(raw.id as string, { ...(raw as unknown as Spec), argv: program ? [program, ...command.slice(1)] : command, binary, path, origin,
         hash: createHash("sha256").update(text).digest("hex") });
     }

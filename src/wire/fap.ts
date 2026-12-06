@@ -2,7 +2,7 @@
 // and fap-process.ts @ 321f6e6), MIT License, Copyright (c) 2026 devswha. See THIRD_PARTY_NOTICES.md.
 import type { Spec } from "../specs.ts";
 import { launchEnv, spawnLines } from "../launch.ts";
-import type { Outcome, TurnSink, Wire, WireContext } from "./wire.ts";
+import type { Outcome, Steering, TurnSink, Wire, WireContext } from "./wire.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const shown = (value: unknown): string => typeof value === "string" ? value : JSON.stringify(value) ?? "none";
@@ -21,7 +21,7 @@ export class FapConversation {
   private phase: "hello" | "ready" | "closed" = "hello";
   private closedReason?: string;
   private readonly turns: PendingTurn[] = [];
-  private readonly steers = new Map<string, (status: "applied" | "not_applied") => void>();
+  private readonly steers = new Map<string, (status: Steering) => void>();
   constructor(private readonly write: (line: string) => void) { this.send({ type: "hello", id: "h1", fap: 1 }); }
 
   private send(frame: object): void {
@@ -35,9 +35,9 @@ export class FapConversation {
     this.send({ type: "prompt", id: turn.id, turn_id: turnId, message });
     return turn.done.promise;
   }
-  steer(message: string): Promise<"applied" | "not_applied"> {
+  steer(message: string): Promise<Steering> {
     if (!this.turns[0]?.accepted) return Promise.resolve("not_applied");
-    const id = `s${++this.seq}`, reply = Promise.withResolvers<"applied" | "not_applied">();
+    const id = `s${++this.seq}`, reply = Promise.withResolvers<Steering>();
     this.steers.set(id, reply.resolve);
     this.send({ type: "steer", id, message });
     return reply.promise;
@@ -92,7 +92,7 @@ export class FapConversation {
     }
   }
   private endSteers(): void {
-    for (const steer of this.steers.values()) steer("not_applied");
+    for (const steer of this.steers.values()) steer("uncertain");
     this.steers.clear();
   }
   exit(reason: string): void {

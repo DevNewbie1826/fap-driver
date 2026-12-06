@@ -1,0 +1,1 @@
+{"fap":1,"id":"nobridge","label":"Bridge whose converter is missing","wire":"fap","command":["bun","../missing-bridge.ts"],"x_fap_driver":{"binary":"bun"}}

@@ -74,6 +74,9 @@ async function harnessRow(spec: Spec, refresh: boolean): Promise<Row> {
     return { spec, surface, available: false, reason: "probe_failed", capabilities: capabilities(spec), probe: p };
   return { spec, surface, available: true, capabilities: capabilities(spec, p.init), probe: p };
 }
+const V1_ONLY = "This host speaks ACP version 1 only: list 1 in the spec's acp.versions and create on surface acp-v1.";
+const nextAction = (reason: string): string =>
+  reason === "acp_v2_unsupported" ? V1_ONLY : "Install the agent, then harnesses({ refresh: true })";
 function capabilities(spec: Spec, init?: Record<string, any>): Record<string, unknown> {
   const acp = spec.wire === "acp";
   return {
@@ -87,7 +90,7 @@ function rowView(row: Row): Record<string, unknown> {
   const init = p.init;
   const surface = {
     id: row.surface, label: spec.label, available: row.available,
-    ...(row.reason && { reason: row.reason, next_action: "Install the agent, then harnesses({ refresh: true })" }),
+    ...(row.reason && { reason: row.reason, next_action: nextAction(row.reason) }),
     capabilities: row.capabilities, binary: spec.binary, version: p.version,
     ...(init && { acp: { version: init.protocolVersion ?? null, surface_version: "v1",
       ...(init.agentInfo && { agent: { name: init.agentInfo.name, version: init.agentInfo.version } }),
@@ -99,9 +102,10 @@ function rowView(row: Row): Record<string, unknown> {
   // Each listed ACP version is a surface, in the spec's order; this host speaks version 1 only, so a v2 surface
   // is listed and marked unusable rather than left out (spec: acp-wire.mdx, Choosing a version).
   const v2 = { id: "acp-v2", label: spec.label, available: false, reason: "acp_v2_unsupported",
-    next_action: "Create the thread on surface acp-v1: this host speaks ACP version 1 only.", capabilities: row.capabilities, binary: spec.binary };
+    next_action: V1_ONLY, capabilities: row.capabilities, binary: spec.binary };
+  const versions = spec.acp?.versions ?? [1];
   const surfaces = spec.wire !== "acp" ? [surface]
-    : (spec.acp?.versions ?? [1]).map(v => v === 1 ? surface : v2).filter((s, i, all) => all.indexOf(s) === i);
+    : versions.includes(1) ? versions.map(v => v === 1 ? surface : v2).filter((s, i, all) => all.indexOf(s) === i) : [v2];
   return { id: spec.id, label: spec.label, origin: spec.origin, capabilities: row.capabilities, default_model: spec.default_model ?? "default",
     binary: spec.binary, version: p.version, available: row.available, route: "local", surfaces };
 }
@@ -231,9 +235,10 @@ async function threadCreate(params: Params): Promise<Result> {
   if (typeof params.prompt === "string" && Buffer.byteLength(params.prompt) > MAX_MESSAGE) return fail("message_too_large", "The prompt is over 32768 bytes.", "Put the text in a file and name the file.");
   return keyed("thread_create", params, async () => {
     const row = await harnessRow(spec, false);
-    if (!row.available) return fail("harness_unavailable", `Harness ${spec.id} is not available: ${row.reason}.`, "Install the agent, then harnesses({ refresh: true })", { reason: row.reason });
-    if (params.surface !== undefined && params.surface !== row.surface) return fail("unsupported", `Harness ${spec.id} has no usable surface ${params.surface}.`, undefined,
-      { supported: [row.surface], ...(params.surface === "acp-v2" && { reason: "acp_v2_unsupported" }) });
+    if (params.surface === "acp-v2" || row.reason === "acp_v2_unsupported")
+      return fail("unsupported", `Harness ${spec.id} has no usable surface acp-v2.`, V1_ONLY, { reason: "acp_v2_unsupported", supported: row.available ? [row.surface] : [] });
+    if (!row.available) return fail("harness_unavailable", `Harness ${spec.id} is not available: ${row.reason}.`, nextAction(row.reason!), { reason: row.reason });
+    if (params.surface !== undefined && params.surface !== row.surface) return fail("unsupported", `Harness ${spec.id} has no surface ${params.surface}.`, undefined, { supported: [row.surface] });
     const presets = row.capabilities.presets as Preset[];
     const preset: Preset = params.permission_preset ?? (presets.includes("full-access") ? "full-access" : presets[0]!);
     if (!PRESETS.includes(preset)) return fail("invalid_arguments", `permission_preset must be one of ${PRESETS.join(", ")}.`);
@@ -286,6 +291,8 @@ async function threadSend(params: Params): Promise<Result> {
     if (running && canSteer && delivery !== "follow_up") {
       const reply = await control(t.thread, { op: "steer", message: params.message, steer_id: `s-${Date.now()}` });
       if (reply?.status === "applied") return ok(receipt(t.thread, String(reply.turn_id), "steer"));
+      // The turn ended before the agent answered: the steer may have landed, so it is not queued a second time.
+      if (reply?.status === "uncertain") return ok(receipt(t.thread, String(reply.turn_id), "uncertain"));
     }
     const { turn, busy } = await withThreadLock(t.thread, () => {
       const busy = turnIds(t.thread).some(id => ["queued", "running"].includes(readTurn(t.thread, id).status));

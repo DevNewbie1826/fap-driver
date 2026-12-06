@@ -122,6 +122,16 @@ test("a FAP thread queues a follow-up behind the running turn, steers it, and cl
   expect((await fap.thread_close({ thread })).reason).toBe("already_closed");
 });
 
+test("a steer whose turn ends before it is answered is uncertain and is not queued again", async () => {
+  const thread = await make({ harness: "block", prompt: "go" });
+  await until(thread, e => e.kind === "tool");
+  const sent = await fap.thread_send({ thread, message: "late" });
+  expect(sent).toMatchObject({ delivery: "uncertain", turn_id: "t0001" });
+  const read = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(read.thread.turns).toBe(1);
+  expect(read.turn.response).toBe("ended first");
+});
+
 test("watch_command prints the turn and exits at idle", async () => {
   const made = await fap.thread_create({ harness: "fake", prompt: "w" });
   const watch = Bun.spawn(["sh", "-c", made.prompt.watch_command], { stdout: "pipe", env: process.env });
@@ -144,6 +154,8 @@ test("an interrupt while a resumed session loads withdraws the load and ends the
   watcher.close();
   expect((await fap.thread_interrupt({ thread })).interrupted).toBe(true);
   expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn).toMatchObject({ turn_id: "t0002", status: "interrupted" });
+  for await (const e of fap.events({ thread, until_idle: true })) if (e.kind === "idle") break;
+  expect(await Bun.file(mark).text()).toBe("cancelled");
   rmSync(mark, { force: true });
 });
 
@@ -167,6 +179,12 @@ test("an ACP v2 surface is listed but unusable, and a bridge is available only w
   const two = list.harnesses.find((h: any) => h.id === "twover");
   expect(two.surfaces.map((s: any) => [s.id, s.available])).toEqual([["acp-v2", false], ["acp-v1", true]]);
   expect((await fap.thread_create({ harness: "twover", surface: "acp-v2" })).error.details.reason).toBe("acp_v2_unsupported");
+  const only = list.harnesses.find((h: any) => h.id === "onlytwo");
+  expect(only.surfaces.map((s: any) => s.id)).toEqual(["acp-v2"]);
+  const refused = await fap.thread_create({ harness: "onlytwo" });
+  expect(refused.error).toMatchObject({ code: "unsupported", details: { reason: "acp_v2_unsupported" } });
+  expect(refused.error.next_action).toContain("acp-v1");
+  expect(list.harnesses.find((h: any) => h.id === "nobridge").available).toBe(false);
   const bridge = list.harnesses.find((h: any) => h.id === "bridge");
   expect(bridge).toMatchObject({ available: false, binary: null, capabilities: { presets: ["full-access"] } });
   expect((await fap.thread_create({ harness: "bridge", prompt: "x" })).error.code).toBe("harness_unavailable");

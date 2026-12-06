@@ -28,6 +28,8 @@ export interface WireContext {
   session_id?: string; session_file?: string;
 }
 
+export type Steering = "applied" | "not_applied" | "uncertain";
+
 export class WireError extends Error {
   constructor(message: string, readonly kind?: string, readonly next_action?: string) { super(message); }
 }
@@ -39,7 +41,8 @@ export interface Wire {
   readonly notice?: string;
   turn(turnId: string, message: string, sink: TurnSink): Promise<Outcome>;
   abort(): void;
-  steer(message: string): Promise<"applied" | "not_applied">;
+  /** `uncertain`: the turn ended before the agent answered, so the steer may or may not have reached it. */
+  steer(message: string): Promise<Steering>;
   stop(): Promise<void>;
 }
 

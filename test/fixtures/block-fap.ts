@@ -8,7 +8,9 @@ for await (const line of console) {
   if (f.type === "hello") emit({ type: "ready", id: f.id });
   if (f.type === "prompt") { turn = { id: f.turn_id, steers: [] }; emit({ type: "ack", id: f.id, status: "active" }); emit({ type: "tool_start", id: "w", name: "wait" }); }
   if (f.type === "steer") {
-    emit({ type: "ack", id: f.id, status: turn ? "applied" : "not_applied" });
+    // "late": the turn ends before the steer is answered, as a slow steer command makes it.
+    if (turn && f.message === "late") { emit({ type: "turn_ended", status: "success", response: "ended first" }); turn = undefined; }
+    emit({ type: "ack", id: f.id, status: turn || f.message === "late" ? "applied" : "not_applied" });
     if (turn && f.message === "finish") { emit({ type: "turn_ended", status: "success", response: `done after ${turn.steers.join(",") || "no steers"}` }); turn = undefined; }
     else turn?.steers.push(f.message);
   }

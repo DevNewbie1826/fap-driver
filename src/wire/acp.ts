@@ -210,7 +210,9 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
       const viaResume = caps.sessionCapabilities?.resume != null;
       loading = !viaResume;
       try { opened = await rpc.request(viaResume ? "session/resume" : "session/load", { sessionId: ctx.session_id, ...open }) ?? {}; sessionId = ctx.session_id; }
-      catch (error) { notice = `Could not continue session ${ctx.session_id} (${(error as Error).message}); a new session was opened.`; }
+      catch (error) {
+        if (interrupted.aborted) throw error;
+        notice = `Could not continue session ${ctx.session_id} (${(error as Error).message}); a new session was opened.`; }
       finally { loading = false; }
     }
     if (sessionId! === undefined) {

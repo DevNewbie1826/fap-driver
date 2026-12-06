@@ -53,7 +53,9 @@ for await (const line of console) {
       send({ id: m.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "0.0.1" }, authMethods: [],
         agentCapabilities: { loadSession: true, promptCapabilities: {}, sessionCapabilities: { close: {} } } } });
       break;
-    case "session/new": send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] } } }); break;
+    case "session/new":
+      if (process.env.FAKE_SLOW_LOAD && loading !== undefined) await Bun.write(process.env.FAKE_SLOW_LOAD, "new after cancel");
+      send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] } } }); break;
     case "session/load":
       say(m.params.sessionId, "replayed history");
       // FAKE_SLOW_LOAD: the load never ends on its own; it marks that it started and waits to be withdrawn.
@@ -61,7 +63,10 @@ for await (const line of console) {
       send({ id: m.id, result: {} });
       break;
     case "$/cancel_request":
-      if (m.params.requestId === loading) send({ id: loading, error: { code: -32800, message: "cancelled" } });
+      if (m.params.requestId === loading) {
+        send({ id: loading, error: { code: -32800, message: "cancelled" } });
+        await Bun.write(process.env.FAKE_SLOW_LOAD!, "cancelled");
+      }
       break;
     case "session/set_mode": mode = m.params.modeId; send({ id: m.id, result: {} }); break;
     case "session/prompt": void prompt(m.id, m.params); break;
