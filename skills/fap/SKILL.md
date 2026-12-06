@@ -24,7 +24,7 @@ bun "$FAP/src/cli.ts" call harnesses
 
 ## Choose a harness
 
-`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. `available` means the agent started and answered; it does **not** check sign-in. An available agent that isn't signed in still fails its first turn, within a second, with `error_kind: "auth_required"` (see Signing in).
+`harnesses` lists every agent the host knows. Use a row only when it reads `"available": true`. `available` means the agent's program was found and, for an ACP agent, it answered its last `initialize` probe. It does **not** check sign-in, so an available agent can still fail its first turn with `error_kind: "auth_required"` (see Signing in).
 
 When a row is unavailable, each surface's `reason` says why and its `next_action` says what to do. Common reasons: `binary_not_found` (install the agent) and `probe_failed` (read `probe_error`). The probe answer is cached; pass `{"refresh":true}` after fixing the cause.
 
@@ -59,7 +59,7 @@ The host never signs an agent in. Do it once per machine with the agent's own lo
 | `claude` | `claude` (it opens a browser login on first run), or `claude auth login`, or set `ANTHROPIC_API_KEY` |
 | `codex` | `codex login` (browser), `codex login --device-auth` on a machine without a browser, or `printenv OPENAI_API_KEY \| codex login --with-api-key` |
 | `opencode` | `opencode auth login`, or a provider with its key in OpenCode's config |
-| `agy` | run `agy` interactively and pick a method: Google login, Gemini Enterprise, Gemini API key or Agent Platform. The account may also need a one-time verification; until then every answer is the text "Verification Required" |
+| `agy` | a person runs `agy` once and signs in with Google (a personal or Google Cloud account). The account may also need a one-time verification; until then every answer is the text "Verification Required". Without a person, use a Gemini API key instead: put `{"modelProvider":"gemini"}` in `~/.gemini/antigravity-cli/settings.json` and set `GEMINI_API_KEY` in the environment of every call. The key alone, without that setting, still answers `auth_required` |
 | `aside` | `aside login`, confirmed in the Aside app (Settings > Account > Devices) |
 
 Browser and OAuth logins need a person. An agent running headless can't complete them by itself, so ask the user to sign the agent in, or use an API-key method where the agent offers one.
