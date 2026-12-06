@@ -11,7 +11,11 @@ for await (const line of console) {
   if (f.type === "steer") {
     // "late": the turn ends before the steer is answered, as a slow steer command makes it.
     // "hold": the ack is held until "finish", past the host's wait, as a slow steer command makes it.
-    if (turn && (f.message === "hold" || f.message === "holdno")) { held = f.id; refuse = f.message === "holdno"; continue; }
+    if (turn && (f.message === "hold" || f.message === "holdno")) {
+      held = f.id; refuse = f.message === "holdno";
+      if (process.env.BLOCK_MARK) await Bun.write(process.env.BLOCK_MARK, "held");
+      continue;
+    }
     if (held && f.message === "finish") { emit({ type: "ack", id: held, status: "applied" }); turn?.steers.push("hold"); held = undefined; }
     if (turn && f.message === "late") { emit({ type: "turn_ended", status: "success", response: "ended first" }); turn = undefined; }
     emit({ type: "ack", id: f.id, status: turn || f.message === "late" ? "applied" : "not_applied" });

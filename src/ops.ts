@@ -293,6 +293,7 @@ async function threadSend(params: Params): Promise<Result> {
       const receipt_path = join(threadDir(t.thread), "steers", `${steer_id}.json`);
       const reply = await control(t.thread, { op: "steer", message: params.message, summary: params.summary, steer_id, receipt_path }, 10_000);
       if (reply?.timed_out) return ok({ address: address(t.thread), thread: t.thread, delivery: "steer", status: "pending", receipt_path });
+      if (reply?.status === "failed") return ok({ address: address(t.thread), thread: t.thread, delivery: "steer", status: "failed", reason: reply.reason, receipt_path });
       if (reply?.delivery) return ok(receipt(t.thread, String(reply.turn_id), String(reply.delivery)));
     }
     const { turn, busy } = await withThreadLock(t.thread, () => {

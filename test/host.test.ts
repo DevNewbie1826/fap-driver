@@ -156,6 +156,24 @@ test("a steer refused after the thread closed fails instead of queuing a turn", 
   expect(await Bun.file(pending.receipt_path).json()).toMatchObject({ delivery: "steer", status: "failed" });
 }, 30000);
 
+test("a steer that fails within the host's wait answers the failed shape, not a turn receipt", async () => {
+  const mark = "/tmp/fap-driver-block-mark";
+  rmSync(mark, { force: true });
+  const thread = await make({ harness: "marked", prompt: "go" });
+  await until(thread, e => e.kind === "tool");
+  const held = Promise.withResolvers<void>();
+  const watcher = watch("/tmp", (_, file) => { if (file === basename(mark)) held.resolve(); });
+  const sending = fap.thread_send({ thread, message: "holdno" });
+  await held.promise;
+  watcher.close();
+  expect((await fap.thread_close({ thread, force: true })).closed).toBe(true);
+  const sent = await sending;
+  expect(sent).toMatchObject({ delivery: "steer", status: "failed" });
+  expect(sent.turn_id).toBeUndefined();
+  expect(await Bun.file(sent.receipt_path).json()).toMatchObject({ status: "failed" });
+  rmSync(mark, { force: true });
+});
+
 test("the state folder resolves to an absolute path, so a receipt path means one file to every process", () => {
   const before = process.env.FAP_DRIVER_STATE!;
   process.env.FAP_DRIVER_STATE = "relative-state";

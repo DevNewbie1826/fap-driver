@@ -1,0 +1,1 @@
+{"fap":1,"id":"marked","label":"Blocking FAP that marks a held steer","wire":"fap","command":["bun","../block-fap.ts"],"steer":true,"env":{"BLOCK_MARK":"/tmp/fap-driver-block-mark"}}
