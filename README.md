@@ -43,8 +43,8 @@ await fap.thread_close({ thread: made.thread.thread })
 - **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
 - **codex**: install the ACP adapter `codex-acp` with Codex signed in. Preset: `full-access` (mode `agent-full-access`).
-- **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`. Aside prints nothing until its final answer (its session id arrives only with it), so a turn shows only its final text, and the spec offers no steer.
-- **your own agent**: put a spec file `<id>.json` in `~/.config/fap-driver/drivers/` (or the folder `FAP_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. [examples/echo.json](examples/echo.json) attaches the FAP minimal echo agent:
+- **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and a steer to `aside session steer` once the session id is known (from a resumed turn). Aside prints nothing until its final answer, so a turn shows only its final text. It offers the `full-access` preset only, the one the converter can enforce.
+- **your own agent**: put a spec file `<id>.json` in `~/.config/fap-driver/drivers/` (or the folder `FAP_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. A bridge on the fap wire can name the agent it drives and the presets it really enforces in this host's own block, `"x_fap_driver": { "binary": "aside", "presets": ["full-access"] }`: `harnesses` then finds that binary, not the bridge. [examples/echo.json](examples/echo.json) attaches the FAP minimal echo agent:
 
 ```sh
 FAP_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create <<< '{"harness":"echo","prompt":"hi"}'
@@ -58,7 +58,7 @@ The core every FAP host must offer ([schema.mdx, What a host must offer](https:/
 - Receipts with `result_path`, `events_path` and `watch_command`, and idempotency keys on create and send.
 - Follow-ups queue behind the running turn and run one at a time. `delivery: "auto"` steers where the harness lists `steer: true`.
 - The permission presets each spec maps. The preset answers an agent's permission request at once by default, picking `allow_once` and never `allow_always`. With `requests: "wait"` or `{ answer_ms }` a caller answers it through `request_answer`. Each request is logged as a `request` and `request_resolved` pair.
-- The FAP wire (`hello`/`prompt`/`steer`/`abort`, a `session` frame resumes the next process) and the ACP wire, version 1. On ACP the host probes `initialize`; opens, resumes or loads sessions; sets the preset's mode and config options and the model; and maps `session/update` to events. It maps stop reasons to turn statuses, sends `session/cancel` on interrupt and `session/close` on stop, and serves `fs/read_text_file` and `fs/write_text_file` inside the thread's folder.
+- The FAP wire (`hello`/`prompt`/`steer`/`abort`, a `session` frame resumes the next process) and the ACP wire, version 1. On ACP the host probes `initialize`; opens, resumes or loads sessions; sets the preset's mode and config options and the model; and maps `session/update` to events. It maps stop reasons to turn statuses, sends `session/cancel` on interrupt and `session/close` on stop, and serves `fs/read_text_file` and `fs/write_text_file` inside the thread's folder. An interrupt while a session opens withdraws the host's request with `$/cancel_request`, and a request the agent withdraws resolves `cancelled` and is answered `-32800`.
 
 State lives in `~/.local/state/fap-driver` (`FAP_DRIVER_STATE`): `threads/<id>/thread.json`, `events.ndjson` and `turns/<turn>/result.json`. Each thread runs its turns in a background runner (`src/runner.ts`) that exits when the queue is empty. A thread is seen only from its workspace, the folder `FAP_DRIVER_WORKSPACE` names or else the current folder, unless a call passes `all_scope: true`.
 
@@ -68,7 +68,7 @@ Kept thin on purpose. Every part below is refused with `unsupported` and a `deta
 
 - The optional ops (`thread_retract`, `thread_set_model`, `thread_rename`, `models`, `sessions`, `account_login`, `fleet`, `devices` and the rest), other machines (links), and the terminal wire (a spec with `wire: "terminal"` is listed under `rejected`).
 - `thread_create` fields beyond the basics (`content`, `alias`, `fork_from`, `json_schema`, `mcp_servers`, `add_dirs`, `system_prompt`, `skills`, `checks` and so on).
-- ACP v2, ACP terminals (the host doesn't declare `terminal`), elicitation, steering an ACP agent, and events vocabulary 2 (the stream is vocabulary 1, plus the `request` pair).
+- ACP v2: a spec that lists version 2 gets an `acp-v2` surface marked `available: false` (`acp_v2_unsupported`). ACP terminals (the host doesn't declare `terminal`), elicitation, steering an ACP agent, and events vocabulary 2 (the stream is vocabulary 1, plus the `request` pair).
 
 Where the spec disagrees with itself, this host picks one reading:
 
@@ -81,7 +81,7 @@ Where the spec disagrees with itself, this host picks one reading:
 bun test
 ```
 
-The tests drive the host through the SDK against a stand-in ACP agent ([test/fixtures/fake-acp.ts](test/fixtures/fake-acp.ts)) and a stand-in FAP agent. They cover session resume, permission presets and `request_answer`, file reads inside the root, interrupt, follow-up and steer, close, `watch_command`, and the refusals.
+The tests drive the host through the SDK against a stand-in ACP agent ([test/fixtures/fake-acp.ts](test/fixtures/fake-acp.ts)) and a stand-in FAP agent. They cover session resume, an interrupt during a slow `session/load`, withdrawn requests, receipt addresses, the v2 surface, bridge discovery, permission presets and `request_answer`, file reads inside the root, interrupt, follow-up and steer, close, `watch_command`, and the refusals.
 
 ## License
 

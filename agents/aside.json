@@ -4,7 +4,8 @@
   "label": "Aside (browser agent)",
   "wire": "fap",
   "command": ["bun", "./aside-fap.ts"],
-  "steer": false,
+  "steer": true,
   "resume": true,
-  "usage": "none"
+  "usage": "none",
+  "x_fap_driver": { "binary": "aside", "presets": ["full-access"] }
 }

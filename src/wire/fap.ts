@@ -104,7 +104,7 @@ export class FapConversation {
   }
 }
 
-export async function startFap(spec: Spec, ctx: WireContext): Promise<Wire> {
+export async function startFap(spec: Spec, ctx: WireContext, interrupted: AbortSignal): Promise<Wire> {
   const env = launchEnv(spec, {
     FAP_VERSION: "1", FAP_THREAD: ctx.thread, FAP_MODEL: ctx.model, FAP_PRESET: ctx.preset,
     ...(ctx.reasoning !== undefined && { FAP_REASONING: ctx.reasoning }),
@@ -115,7 +115,8 @@ export async function startFap(spec: Spec, ctx: WireContext): Promise<Wire> {
   const proc = spawnLines(spec.argv, ctx.cwd, env, line => conversation.line(line),
     (code, stderr) => conversation.exit(`the harness exited with code ${code} before the turn settled${stderr ? `: ${stderr}` : ""}`));
   conversation = new FapConversation(line => proc.write(line));
-  const failed = await Promise.race([conversation.ready, Bun.sleep(30_000).then(() => "The agent did not answer hello within 30 s.")]);
+  const stopped = new Promise<string>(resolve => interrupted.addEventListener("abort", () => resolve("interrupted"), { once: true }));
+  const failed = await Promise.race([conversation.ready, stopped, Bun.sleep(30_000).then(() => "The agent did not answer hello within 30 s.")]);
   if (failed !== null) { await proc.stop(); throw new Error(failed); }
   return {
     turn: (turnId, message, sink) => conversation.prompt(turnId, message, sink),

@@ -87,7 +87,7 @@ class TurnLog implements TurnSink {
       writeThread(t);
     });
   }
-  permission(ask: PermissionAsk): Promise<PermissionAnswer> {
+  permission(ask: PermissionAsk, withdrawn?: AbortSignal): Promise<PermissionAnswer> {
     const thread = readThread(this.id);
     const request_id = `r${String(++this.requestSeq).padStart(3, "0")}-${this.turnId}`;
     const fallback = presetAnswer(ask.options, presetAllows(thread.permission_preset, ask.approval_kind));
@@ -111,6 +111,7 @@ class TurnLog implements TurnSink {
       },
     };
     this.pending.set(request_id, entry);
+    withdrawn?.addEventListener("abort", () => entry.settle({ cancelled: true }, "cancelled", "agent"), { once: true });
     return done.promise;
   }
 }
@@ -118,7 +119,7 @@ class TurnLog implements TurnSink {
 export async function runRunner(id: string): Promise<void> {
   const sock = socketPath(id);
   if (runnerHolder(id)?.pid !== process.pid && !tryLock(runnerLockPath(id), { sock })) return;
-  let current: { turnId: string; wire: Wire; interrupted: boolean } | undefined;
+  let current: { turnId: string; wire?: Wire; stop: AbortController } | undefined;
   const pending = new Map<string, Pending>();
   const cancelPending = () => { for (const p of [...pending.values()]) p.settle({ cancelled: true }, "cancelled", "agent"); };
 
@@ -126,12 +127,12 @@ export async function runRunner(id: string): Promise<void> {
     switch (req.op) {
       case "interrupt":
         if (!current || (req.turn_id && req.turn_id !== current.turnId)) return { interrupted: false };
-        current.interrupted = true;
+        current.stop.abort();
         cancelPending();
-        current.wire.abort();
+        current.wire?.abort();
         return { interrupted: true, turn_id: current.turnId };
       case "steer": {
-        if (!current) return { status: "not_applied" };
+        if (!current?.wire) return { status: "not_applied" };
         const status = await current.wire.steer(String(req.message));
         if (status === "applied") appendEvent(id, { turn_id: current.turnId, kind: "steered", steer_id: String(req.steer_id) });
         return { status, turn_id: current.turnId };
@@ -170,19 +171,22 @@ export async function runRunner(id: string): Promise<void> {
     appendEvent(id, { turn_id: turn.turn_id, kind: "turn_started", model: thread.model });
     const log = new TurnLog(id, turn.turn_id, pending);
     let outcome: Outcome;
+    current = { turnId: turn.turn_id, stop: new AbortController() };
     try {
       const spec = loadSpecs().specs.find(s => s.id === thread.harness);
       if (!spec || spec.hash !== thread.spec_hash) throw new WireError(`The spec file of harness ${thread.harness} changed or vanished since the thread was created.`, "driver_changed");
       if (!wire) {
         const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, session_id: thread.session_id, session_file: thread.session_file };
-        wire = await (spec.wire === "acp" ? startAcp : startFap)(spec, ctx);
+        wire = await (spec.wire === "acp" ? startAcp : startFap)(spec, ctx, current.stop.signal);
         if (wire.notice) log.notice(wire.notice);
         if (wire.session) log.session(wire.session);
       }
-      current = { turnId: turn.turn_id, wire, interrupted: false };
+      if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
+      current.wire = wire;
       outcome = await wire.turn(turn.turn_id, turn.message, log);
     } catch (error) {
-      outcome = { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };
+      outcome = current.stop.signal.aborted ? { status: "interrupted" }
+        : { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };
     }
     current = undefined;
     cancelPending();

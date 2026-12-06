@@ -2,7 +2,7 @@
 // A stand-in ACP v1 agent. Its behaviour is chosen by the prompt text, so tests need no timing.
 type Json = Record<string, any>;
 const send = (m: Json) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
-let nextId = 1000, sessions = 0, mode = "default";
+let nextId = 1000, sessions = 0, mode = "default", loading: unknown;
 const waiting = new Map<number, (result: Json) => void>();
 let cancel: (() => void) | undefined;
 const ask = (method: string, params: Json) => new Promise<Json>(resolve => { const id = nextId++; waiting.set(id, resolve); send({ id, method, params }); });
@@ -30,6 +30,14 @@ async function prompt(id: number, p: Json) {
     say(sid, r.error ? `error:${r.error.code}` : `content:${r.result.content}`);
     return send({ id, result: { stopReason: "end_turn" } });
   }
+  if (text === "withdraw") {
+    const asked = ask("session/request_permission", { sessionId: sid, toolCall: { toolCallId: "c2", title: "Delete", kind: "delete" },
+      options: [{ optionId: "once", name: "Once", kind: "allow_once" }] });
+    send({ method: "$/cancel_request", params: { requestId: nextId - 1 } });
+    const reply = await asked;
+    say(sid, `withdrawn:${reply.error?.code ?? "answered"}`);
+    return send({ id, result: { stopReason: "end_turn" } });
+  }
   if (text === "mode") { say(sid, `mode:${mode}`); return send({ id, result: { stopReason: "end_turn" } }); }
   if (text === "refuse") return send({ id, result: { stopReason: "refusal" } });
   say(sid, `session:${sid} said:${text}`);
@@ -48,7 +56,12 @@ for await (const line of console) {
     case "session/new": send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] } } }); break;
     case "session/load":
       say(m.params.sessionId, "replayed history");
+      // FAKE_SLOW_LOAD: the load never ends on its own; it marks that it started and waits to be withdrawn.
+      if (process.env.FAKE_SLOW_LOAD) { loading = m.id; await Bun.write(process.env.FAKE_SLOW_LOAD, "loading"); break; }
       send({ id: m.id, result: {} });
+      break;
+    case "$/cancel_request":
+      if (m.params.requestId === loading) send({ id: loading, error: { code: -32800, message: "cancelled" } });
       break;
     case "session/set_mode": mode = m.params.modeId; send({ id: m.id, result: {} }); break;
     case "session/prompt": void prompt(m.id, m.params); break;

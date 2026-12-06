@@ -15,8 +15,9 @@ class Rpc {
   private readonly pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   private readonly proc: LineProcess;
   private closed?: string;
+  private readonly incoming = new Map<unknown, AbortController>();
   constructor(argv: string[], cwd: string, env: Record<string, string>,
-    private readonly onRequest: (method: string, params: Json) => Promise<unknown>,
+    private readonly onRequest: (method: string, params: Json, withdrawn: AbortSignal) => Promise<unknown>,
     private readonly onNotify: (method: string, params: Json) => void) {
     this.proc = spawnLines(argv, cwd, env, line => this.line(line), (code, stderr) => {
       this.closed = `the agent exited with code ${code}${stderr ? `: ${stderr}` : ""}`;
@@ -32,6 +33,14 @@ class Rpc {
     return reply;
   }
   notify(method: string, params: Json): void { if (!this.closed) this.send({ jsonrpc: "2.0", method, params }); }
+  /** Withdraws every request of the host's still waiting for its reply (spec: acp-wire.mdx, Cancel). */
+  withdrawAll(reason: string): void {
+    for (const [id, p] of this.pending) {
+      this.notify("$/cancel_request", { requestId: id });
+      p.reject(new RpcError(-32800, reason));
+    }
+    this.pending.clear();
+  }
   stop(): Promise<void> { return this.proc.stop(); }
   private send(message: Json): void {
     try { this.proc.write(`${JSON.stringify(message)}\n`); } catch { /* the exit handler reports it */ }
@@ -50,10 +59,26 @@ class Rpc {
     }
     if (typeof msg.method !== "string") return;
     const params = (msg.params ?? {}) as Json;
-    if (msg.id === undefined || msg.id === null) { this.onNotify(msg.method, params); return; }
-    this.onRequest(msg.method, params).then(
-      result => this.send({ jsonrpc: "2.0", id: msg.id, result: result ?? null }),
-      (error: unknown) => this.send({ jsonrpc: "2.0", id: msg.id, error: error instanceof RpcError
+    if (msg.id === undefined || msg.id === null) {
+      // The agent withdrew a request it made of the host: it is answered -32800 at once (spec: acp-wire.mdx, Cancel).
+      if (msg.method === "$/cancel_request") {
+        const withdrawn = this.incoming.get(params.requestId);
+        if (withdrawn) {
+          this.incoming.delete(params.requestId);
+          withdrawn.abort();
+          this.send({ jsonrpc: "2.0", id: params.requestId, error: { code: -32800, message: "Request cancelled" } });
+        }
+        return;
+      }
+      this.onNotify(msg.method, params);
+      return;
+    }
+    const withdrawn = new AbortController();
+    this.incoming.set(msg.id, withdrawn);
+    const reply = (body: Json) => { if (this.incoming.delete(msg.id)) this.send({ jsonrpc: "2.0", id: msg.id, ...body }); };
+    this.onRequest(msg.method, params, withdrawn.signal).then(
+      result => reply({ result: result ?? null }),
+      (error: unknown) => reply({ error: error instanceof RpcError
         ? { code: error.code, message: error.message } : { code: -32603, message: (error as Error).message } }));
   }
 }
@@ -95,7 +120,7 @@ const contentText = (content: unknown): string => {
 const optionValues = (options: unknown): string[] =>
   (Array.isArray(options) ? options : []).flatMap((o: Json) => Array.isArray(o.options) ? optionValues(o.options) : [String(o.value)]);
 
-export async function startAcp(spec: Spec, ctx: WireContext): Promise<Wire> {
+export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortSignal): Promise<Wire> {
   const presetMap = spec.acp?.presets?.[ctx.preset] ?? {};
   const fsRead = spec.acp?.fs !== false, fsWrite = presetAllows(ctx.preset, "file_change");
   const root = realpathSync(ctx.cwd);
@@ -120,7 +145,7 @@ export async function startAcp(spec: Spec, ctx: WireContext): Promise<Wire> {
     }
   };
   const refuse = (message: string): never => { sink?.notice(message); throw new RpcError(-32602, message); };
-  const onRequest = async (method: string, params: Json): Promise<unknown> => {
+  const onRequest = async (method: string, params: Json, withdrawn: AbortSignal): Promise<unknown> => {
     switch (method) {
       case "session/request_permission": {
         const call = params.toolCall ?? {};
@@ -129,7 +154,7 @@ export async function startAcp(spec: Spec, ctx: WireContext): Promise<Wire> {
           title: String(call.title ?? call.kind ?? "permission"), approval_kind: approvalKind(call.kind),
           options: (params.options ?? []).map((o: Json) => ({ option_id: String(o.optionId), name: String(o.name ?? o.optionId), option_kind: String(o.kind ?? "") })),
           subject: { type: "tool_call", tool_call_id: call.toolCallId, kind: call.kind },
-        });
+        }, withdrawn);
         return "option_id" in answer ? { outcome: { outcome: "selected", optionId: answer.option_id } } : { outcome: { outcome: "cancelled" } };
       }
       case "fs/read_text_file": {
@@ -163,8 +188,12 @@ export async function startAcp(spec: Spec, ctx: WireContext): Promise<Wire> {
 
   const rpc = new Rpc([...spec.argv, ...(presetMap.args ?? [])], ctx.cwd, launchEnv(spec, {}), onRequest,
     (method, params) => { if (method === "session/update") onUpdate(params); });
+  // An interrupt while the session opens withdraws the host's request in flight, such as a long session/load.
+  const withdraw = () => rpc.withdrawAll("The turn was interrupted while the session opened.");
+  interrupted.addEventListener("abort", withdraw, { once: true });
   const fail = async (error: unknown): Promise<never> => {
     await rpc.stop();
+    if (interrupted.aborted) throw new WireError("The turn was interrupted while the session opened.", "interrupted");
     if (error instanceof RpcError && error.code === -32000)
       throw new WireError(`The agent needs a sign-in: ${error.message}`, "auth_required", "Sign the agent in on this machine with its own login command, then send again.");
     throw error instanceof WireError ? error : new WireError((error as Error).message);
@@ -200,7 +229,9 @@ export async function startAcp(spec: Spec, ctx: WireContext): Promise<Wire> {
     }
     const thought = options.find(o => o.category === "thought_level");
     if (ctx.reasoning !== undefined && thought) await rpc.request("session/set_config_option", { sessionId, configId: thought.id, value: ctx.reasoning });
+    if (interrupted.aborted) throw new WireError("interrupted", "interrupted");
   } catch (error) { return fail(error); }
+  interrupted.removeEventListener("abort", withdraw);
 
   const mapStop: Record<string, Outcome["status"]> = { end_turn: "success", cancelled: "interrupted" };
   return {

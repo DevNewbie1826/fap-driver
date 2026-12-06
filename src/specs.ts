@@ -10,6 +10,9 @@ export interface Spec {
   default_model?: string; steer?: boolean; resume?: boolean; usage?: "tokens" | "tokens+cost" | "none";
   env?: Record<string, string>;
   acp?: { versions?: (1 | 2)[]; presets?: Partial<Record<Preset, AcpPreset>>; reasoning?: string[]; fs?: boolean };
+  /** This host's own block, for a bridge on the fap wire: the agent binary it drives (looked up for discovery,
+   * since the command names only the bridge) and the presets the bridge really enforces. */
+  x_fap_driver?: { binary?: string; presets?: Preset[] };
   /** Filled by the loader: the command with `./` and `../` words resolved against the spec's folder and the program found. */
   argv: string[]; binary: string | null; path: string; hash: string; origin: "builtin" | "external";
 }
@@ -34,6 +37,13 @@ function problem(raw: Record<string, unknown>): string | null {
   for (const key of ["steer", "resume"]) if (raw[key] !== undefined && typeof raw[key] !== "boolean") return `${key}: must be true or false`;
   if (raw.usage !== undefined && !["tokens", "tokens+cost", "none"].includes(raw.usage as string)) return "usage: must be tokens, tokens+cost or none";
   if (raw.env !== undefined && !isStringMap(raw.env)) return "env: must be an object of strings";
+  if (raw.x_fap_driver !== undefined) {
+    const x = raw.x_fap_driver as Record<string, unknown>;
+    if (typeof x !== "object" || x === null) return "x_fap_driver: must be an object";
+    if (x.binary !== undefined && (typeof x.binary !== "string" || x.binary === "")) return "x_fap_driver.binary: must be a non-empty string";
+    if (x.presets !== undefined && (!Array.isArray(x.presets) || x.presets.length === 0 || !x.presets.every(p => PRESETS.includes(p as Preset))))
+      return "x_fap_driver.presets: must list presets";
+  }
   if (raw.acp === undefined) return null;
   if (raw.wire !== "acp") return "acp: only for wire acp";
   const acp = raw.acp as Record<string, unknown>;
@@ -75,8 +85,9 @@ export function loadSpecs(): { specs: Spec[]; rejected: Rejected[] } {
       const command = (raw.command as string[]).map(word => word.startsWith("./") || word.startsWith("../") ? resolve(dirname(path), word) : word);
       const program = findProgram(command[0]!);
       const script = command[1];
-      const binary = program && INTERPRETERS.has(basename(command[0]!)) && script !== undefined && isAbsolute(script)
-        ? (existsSync(script) ? script : null) : program;
+      const agent = (raw.x_fap_driver as Spec["x_fap_driver"])?.binary;
+      const binary = !program ? null : agent !== undefined ? findProgram(agent)
+        : INTERPRETERS.has(basename(command[0]!)) && script !== undefined && isAbsolute(script) ? (existsSync(script) ? script : null) : program;
       byId.set(raw.id as string, { ...(raw as unknown as Spec), argv: program ? [program, ...command.slice(1)] : command, binary, path, origin,
         hash: createHash("sha256").update(text).digest("hex") });
     }
@@ -91,4 +102,4 @@ export function binaryIdentity(spec: Spec): string {
 }
 
 export const presetsOf = (spec: Spec): Preset[] =>
-  spec.wire === "fap" ? [...PRESETS] : spec.acp?.presets ? PRESETS.filter(p => spec.acp!.presets![p] !== undefined) : ["full-access"];
+  spec.wire === "fap" ? [...(spec.x_fap_driver?.presets ?? PRESETS)] : spec.acp?.presets ? PRESETS.filter(p => spec.acp!.presets![p] !== undefined) : ["full-access"];

@@ -14,7 +14,8 @@ export interface TurnSink {
   toolEnd(id: string, output: string, failed: boolean): void;
   usage(usage: Partial<Usage>, cost_usd?: number): void;
   session(id: string, file?: string): void;
-  permission(ask: PermissionAsk): Promise<PermissionAnswer>;
+  /** `withdrawn` fires when the agent withdraws the request; it then resolves `cancelled`. */
+  permission(ask: PermissionAsk, withdrawn?: AbortSignal): Promise<PermissionAnswer>;
 }
 
 export interface Outcome {

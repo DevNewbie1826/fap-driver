@@ -45,7 +45,7 @@ async function probe(spec: Spec, refresh: boolean): Promise<Probe> {
   const path = join(stateDir(), "probes", `${spec.id}-${binaryIdentity(spec)}.json`);
   if (!refresh && existsSync(path)) return readJson<Probe>(path);
   let version: string | null = null;
-  if (spec.binary && spec.binary === spec.argv[0]) {
+  if (spec.binary && spec.binary !== spec.argv[1]) {
     try {
       const p = Bun.spawn([spec.binary, "--version"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
       const timer = setTimeout(() => p.kill(), 5000);
@@ -96,8 +96,14 @@ function rowView(row: Row): Record<string, unknown> {
       initialize: init } }),
     ...(p.error && { probe_error: p.error }),
   };
+  // Each listed ACP version is a surface, in the spec's order; this host speaks version 1 only, so a v2 surface
+  // is listed and marked unusable rather than left out (spec: acp-wire.mdx, Choosing a version).
+  const v2 = { id: "acp-v2", label: spec.label, available: false, reason: "acp_v2_unsupported",
+    next_action: "Create the thread on surface acp-v1: this host speaks ACP version 1 only.", capabilities: row.capabilities, binary: spec.binary };
+  const surfaces = spec.wire !== "acp" ? [surface]
+    : (spec.acp?.versions ?? [1]).map(v => v === 1 ? surface : v2).filter((s, i, all) => all.indexOf(s) === i);
   return { id: spec.id, label: spec.label, origin: spec.origin, capabilities: row.capabilities, default_model: spec.default_model ?? "default",
-    binary: spec.binary, version: p.version, available: row.available, route: "local", surfaces: [surface] };
+    binary: spec.binary, version: p.version, available: row.available, route: "local", surfaces };
 }
 
 async function harnesses(params: Params): Promise<Result> {
@@ -173,8 +179,14 @@ export async function reconcile(id: string): Promise<void> {
 
 function resolveThread(selector: unknown, allScope: unknown): ThreadRecord | Result {
   if (typeof selector !== "string" || selector === "") return fail("invalid_arguments", "thread is required.");
-  if (selector.includes("/")) return fail("unsupported", "This host reaches no other machine.", undefined, { reason: "no_link" });
   const threads = allThreads();
+  if (selector.includes("/")) {
+    // A qualified address names this machine and a whole id, as every receipt's `address` does.
+    const [device, whole] = [selector.slice(0, selector.indexOf("/")), selector.slice(selector.indexOf("/") + 1)];
+    if (device !== hostname()) return fail("unsupported", "This host reaches no other machine.", undefined, { reason: "no_link" });
+    if (!threads.some(t => t.thread === whole)) return fail("not_found", `${selector} is not a whole thread id on this machine.`, "thread_list()", { reason: "not_a_whole_id" });
+    return resolveThread(whole, allScope);
+  }
   let matches = threads.filter(t => t.thread === selector);
   if (matches.length === 0) matches = threads.filter(t => !t.archived && t.name === selector);
   if (matches.length === 0 && selector.length >= 8) matches = threads.filter(t => t.thread.startsWith(selector));
@@ -220,7 +232,8 @@ async function threadCreate(params: Params): Promise<Result> {
   return keyed("thread_create", params, async () => {
     const row = await harnessRow(spec, false);
     if (!row.available) return fail("harness_unavailable", `Harness ${spec.id} is not available: ${row.reason}.`, "Install the agent, then harnesses({ refresh: true })", { reason: row.reason });
-    if (params.surface !== undefined && params.surface !== row.surface) return fail("unsupported", `Harness ${spec.id} has no surface ${params.surface}.`, undefined, { supported: [row.surface] });
+    if (params.surface !== undefined && params.surface !== row.surface) return fail("unsupported", `Harness ${spec.id} has no usable surface ${params.surface}.`, undefined,
+      { supported: [row.surface], ...(params.surface === "acp-v2" && { reason: "acp_v2_unsupported" }) });
     const presets = row.capabilities.presets as Preset[];
     const preset: Preset = params.permission_preset ?? (presets.includes("full-access") ? "full-access" : presets[0]!);
     if (!PRESETS.includes(preset)) return fail("invalid_arguments", `permission_preset must be one of ${PRESETS.join(", ")}.`);
@@ -412,9 +425,19 @@ export const OPS: Record<string, (params: Params) => Promise<Result>> = {
   thread_interrupt: threadInterrupt, thread_close: threadClose, request_answer: requestAnswer,
 };
 
+const STRINGS = ["harness", "prompt", "name", "cwd", "model", "idempotency_key", "surface", "reasoning", "permission_preset", "thread",
+  "message", "delivery", "expected_turn_id", "summary", "turn_id", "request_id", "option_id", "comment", "cursor", "view"];
+const BOOLEANS = ["all_scope", "force", "graceful", "refresh", "account"];
+
 export async function call(op: string, params: Params = {}): Promise<Result> {
   const fn = OPS[op];
   if (!fn) return fail("unsupported", `This host does not offer ${op}.`, undefined, { op, ops: Object.keys(OPS) });
   if (typeof params !== "object" || params === null || Array.isArray(params)) return fail("invalid_arguments", "Parameters must be an object.");
-  return fn(params);
+  // A parameter given as null counts as left out (spec: schema.mdx, How to read this page).
+  const given = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null && v !== undefined));
+  for (const [key, value] of Object.entries(given)) {
+    if (STRINGS.includes(key) && typeof value !== "string") return fail("invalid_arguments", `${key} must be a string.`);
+    if (BOOLEANS.includes(key) && typeof value !== "boolean") return fail("invalid_arguments", `${key} must be true or false.`);
+  }
+  return fn(given);
 }
