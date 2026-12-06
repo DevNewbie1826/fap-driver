@@ -39,7 +39,14 @@ await fap.thread_close({ thread: made.thread.thread })
 
 ### Each agent
 
-- **opencode**: install OpenCode and configure a provider for it as usual. `bun src/cli.ts call harnesses` shows it available once `opencode acp` answers `initialize`.
+- **opencode**: install OpenCode and configure a provider for it as usual. `bun src/cli.ts call harnesses` shows it available once `opencode acp` answers `initialize`. If it reads `probe_failed` with `probe_error` "Database is not empty and has no session table", leave OpenCode's database alone. Give it a fresh data folder, the same one on every call (the agent inherits the call's environment), and ask the probe again:
+
+  ```sh
+  export XDG_DATA_HOME=$(mktemp -d)
+  bun src/cli.ts call harnesses '{"refresh":true}'   # opencode now reads "available": true
+  ```
+
+  A fresh data folder holds none of OpenCode's saved logins. Configure the provider in OpenCode's config file, with its key from an environment variable, or run `opencode auth login` with the same `XDG_DATA_HOME`.
 - **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
 - **codex**: install the ACP adapter `codex-acp` with Codex signed in. Preset: `full-access` (mode `agent-full-access`).
