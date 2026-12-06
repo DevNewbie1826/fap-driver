@@ -4,7 +4,7 @@ import { call } from "./ops.ts";
 import { runRunner } from "./runner.ts";
 
 const USAGE = `usage:
-  fap-driver call <op> [params-json]      params as an argument or JSON on stdin; prints the JSON answer
+  fap-driver call <op> [params-json | -]  params as an argument, or "-" to read them from stdin; none means {}
   fap-driver watch <thread> [--from <turn>] one line per event, exits after idle
   fap-driver events <thread> [--from-turn <turn>] [--from-seq <n>] [--replay] [--until-idle]`;
 
@@ -21,7 +21,8 @@ switch (cmd) {
   case "call": {
     const op = args[0];
     if (!op) { console.error(USAGE); process.exit(2); }
-    const text = args[1] ?? (process.stdin.isTTY ? "{}" : await Bun.stdin.text());
+    // stdin is read only when asked for with "-": a caller may leave it open, and a bare call must not wait on it.
+    const text = args[1] === "-" ? await Bun.stdin.text() : args[1] ?? "{}";
     let params: Record<string, unknown>;
     try { params = JSON.parse(text.trim() || "{}"); } catch { console.error("params must be JSON"); process.exit(2); }
     const result = await call(op, params);

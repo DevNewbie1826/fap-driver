@@ -17,13 +17,13 @@ It needs [Bun](https://bun.sh) 1.4 or newer and no packages at run time.
 ```sh
 git clone https://github.com/DevNewbie1826/fap-driver && cd fap-driver
 bun src/cli.ts call harnesses            # which agents this machine can run, and why not
-echo '{"harness":"opencode","prompt":"Reply with: pong"}' | bun src/cli.ts call thread_create
+echo '{"harness":"opencode","prompt":"Reply with: pong"}' | bun src/cli.ts call thread_create -
 ```
 
 The create answers a receipt. Run its `watch_command`: it prints one line per event and exits after `idle`. Then read the turn:
 
 ```sh
-echo '{"thread":"opencode-1a2b3c4d","wait_ms":120000}' | bun src/cli.ts call thread_read
+echo '{"thread":"opencode-1a2b3c4d","wait_ms":120000}' | bun src/cli.ts call thread_read -
 ```
 
 From code:
@@ -47,7 +47,7 @@ await fap.thread_close({ thread: made.thread.thread })
 - **your own agent**: put a spec file `<id>.json` in `~/.config/fap-driver/drivers/` (or the folder `FAP_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. A bridge on the fap wire can name the agent it drives and the presets it really enforces in this host's own block, `"x_fap_driver": { "binary": "aside", "presets": ["full-access"] }`: `harnesses` then finds that binary, not the bridge. [examples/echo.json](examples/echo.json) attaches the FAP minimal echo agent:
 
 ```sh
-FAP_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create <<< '{"harness":"echo","prompt":"hi"}'
+FAP_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create '{"harness":"echo","prompt":"hi"}'
 ```
 
 ### For agents

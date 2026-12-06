@@ -18,7 +18,7 @@ bun "$FAP/src/cli.ts" call harnesses
 ```
 
 - Every call prints one JSON answer. The exit code is `0` when it answers `{"kind":"ok",...}` and `1` when it answers `{"kind":"error","error":{"code","message","next_action?","details?"}}`.
-- Pass parameters as one JSON object, either on stdin or as the argument after the op.
+- Pass parameters as one JSON object: as the argument after the op (`call thread_read '{"thread":"summary"}'`), or on stdin with `-` as that argument (`echo '{...}' | bun "$FAP/src/cli.ts" call thread_read -`). With no argument the call takes `{}` and never reads stdin.
 - Run every call **from the same folder**. A thread belongs to the folder (workspace) it was created in. From another folder a call answers `scope_denied` unless you pass `"all_scope": true`. Set `FAP_DRIVER_WORKSPACE=<folder>` to pin the workspace.
 
 ## Choose a harness
@@ -43,14 +43,14 @@ Each row's `capabilities` says what it takes:
 ```sh
 # 1. Create a thread with the first prompt. The answer's "prompt" is the turn's receipt.
 echo '{"harness":"agy","name":"summary","prompt":"Summarize README.md in three bullet points."}' |
-  bun "$FAP/src/cli.ts" call thread_create
+  bun "$FAP/src/cli.ts" call thread_create -
 
 # 2. Wait for the turn to end: run the receipt's watch_command (prompt.watch_command).
 #    It prints one line per event and exits after "idle". Run it in the background if you have other work.
 #    Lines: turn_started, tool, assistant, request, turn_ended <turn> <status> <answer or error>, idle
 
 # 3. Read the answer.
-echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_read
+echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_read -
 ```
 
 Instead of step 2, you can block in one call: `{"thread":"summary","wait_ms":600000}` waits up to 10 minutes for the turns to end, then reads. The answer's `wait.ended` says whether they did.
@@ -63,13 +63,13 @@ In the read:
 To follow up, send another message. It answers a new receipt; wait on it the same way before you read or close. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
 
 ```sh
-echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FAP/src/cli.ts" call thread_send
+echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FAP/src/cli.ts" call thread_send -
 ```
 
 When you are done, close the thread. Check `closed` in the answer, not only the exit code. While a turn is still running, a plain close answers `"closed": false, "reason": "turn_running"`. Then wait for the turn first, pass `"graceful": true` to let it finish, or pass `"force": true` to stop it.
 
 ```sh
-echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close
+echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close -
 ```
 
 ## The calls

@@ -181,6 +181,20 @@ test("the state folder resolves to an absolute path, so a receipt path means one
   process.env.FAP_DRIVER_STATE = before;
 });
 
+test("the CLI answers a bare call while stdin stays open, and reads stdin only for -", async () => {
+  const cli = join(import.meta.dir, "..", "src", "cli.ts");
+  const bare = Bun.spawn(["bun", cli, "call", "thread_list"], { stdin: "pipe", stdout: "pipe", env: process.env });
+  const exited = await Promise.race([bare.exited, Bun.sleep(15000).then(() => "hung" as const)]);
+  if (exited === "hung") bare.kill();
+  expect(exited).toBe(0);
+  expect(JSON.parse(await new Response(bare.stdout).text())).toMatchObject({ kind: "ok", scope: "workspace" });
+  const piped = Bun.spawn(["bun", cli, "call", "thread_list", "-"], { stdin: "pipe", stdout: "pipe", env: process.env });
+  piped.stdin.write('{"all_scope":true}');
+  await piped.stdin.end();
+  expect(await piped.exited).toBe(0);
+  expect(JSON.parse(await new Response(piped.stdout).text()).scope).toBe("all");
+}, 20000);
+
 test("watch_command prints the turn and exits at idle", async () => {
   const made = await fap.thread_create({ harness: "fake", prompt: "w" });
   const watch = Bun.spawn(["sh", "-c", made.prompt.watch_command], { stdout: "pipe", env: process.env });
