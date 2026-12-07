@@ -50,6 +50,15 @@ await forAgentProtocol.thread_close({ thread: made.thread.thread })
 
   A fresh data folder holds none of OpenCode's saved logins. Configure the provider in OpenCode's config file, with its key from an environment variable, or run `opencode auth login` with the same `XDG_DATA_HOME`.
 - **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
+
+  Several agy accounts: agy keeps its sign-in under `$HOME/.gemini`, so give each account its own home folder, sign it in there once (`HOME=~/.agy-accounts/work agy`), and add one spec per account under `~/.config/for-agent-protocol-driver/drivers/` that copies [agents/agy.json](agents/agy.json) with its own `id` and `env.HOME`. A spec's `env` value may start with `~` and name the host's variables as `${NAME}` (read before the spec's own values apply; an unset one is left as written), so the file holds no machine's own paths. A thread then picks the account by harness, `{"harness":"agy-work","prompt":"..."}`:
+
+  ```json
+  { "for-agent-protocol": 1, "id": "agy-work", "label": "Antigravity CLI (work)", "wire": "acp",
+    "command": ["agy", "--mode=default", "acp", "--disable-telemetry", "--log-file", "/dev/null"],
+    "env": { "AGY_CLI_DISABLE_AUTO_UPDATE": "1", "HOME": "~/.agy-accounts/work" },
+    "acp": { "versions": [1], "reasoning": ["low", "medium", "high", "xhigh"] } }
+  ```
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
 - **codex**: install the ACP adapter, `npm i -g @agentclientprotocol/codex-acp`, with Codex signed in. Preset: `full-access` (mode `agent-full-access`). `reasoning` sets its `reasoning_effort` (`low` to `ultra`; a model may take fewer). The older `@zed-industries/codex-acp` offers no such mode, so its turns end `error` with `error_kind: "mode_not_found"`.
 - **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and a steer to `aside session steer` once the session id is known (from a resumed turn). Aside prints nothing until its final answer, so a turn shows only its final text. It offers the `full-access` preset only, the one the converter can enforce.
