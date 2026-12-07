@@ -5,7 +5,7 @@ description: Hand work to a coding agent (Claude Code, Codex, OpenCode, Antigrav
 
 # for-agent-protocol: run coding agents through the for-agent-protocol-driver host
 
-for-agent-protocol-driver is a small [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) host. You create a **thread** on an agent (a **harness**), send it messages, and wait on a **receipt** until the turn ends. Then you read the answer. The calls are the same for every agent.
+for-agent-protocol-driver is a small For Agent Protocol host. You create a **thread** on an agent (a **harness**), send it messages, and wait on a **receipt** until the turn ends. Then you read the answer. The calls are the same for every agent.
 
 ## Setup
 
