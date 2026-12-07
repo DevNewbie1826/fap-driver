@@ -1,0 +1,1 @@
+{"for-agent-protocol":1,"id":"colour","label":"ACP agent whose stderr carries ANSI colour escapes","wire":"acp","command":["bun","../colour-error.ts"]}

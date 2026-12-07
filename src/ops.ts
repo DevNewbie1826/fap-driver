@@ -78,9 +78,11 @@ const V1_ONLY = "This host speaks ACP version 1 only: list 1 in the spec's acp.v
 /** OpenCode's message when `opencode acp` can't open its local database (README.md, "Each agent"). */
 const OPENCODE_DB_ERROR = "Database is not empty and has no session table";
 const FRESH_DATA = "Leave the agent's database alone and give it a fresh data folder, the same on every call: export XDG_DATA_HOME=$(mktemp -d) OPENCODE_DB=opencode.db, then harnesses({ refresh: true })";
+const ANSI_CSI = /\u001b\[[0-9;?]*[ -\/]*[@-~]/g;
+const stripAnsi = (text: string): string => text.replace(ANSI_CSI, "");
 const nextAction = (row: Row): string =>
   row.reason === "acp_v2_unsupported" ? V1_ONLY
-    : row.reason === "probe_failed" && row.probe.error?.includes(OPENCODE_DB_ERROR) ? FRESH_DATA
+    : row.reason === "probe_failed" && stripAnsi(row.probe.error ?? "").includes(OPENCODE_DB_ERROR) ? FRESH_DATA
     : "Install the agent, then harnesses({ refresh: true })";
 function capabilities(spec: Spec, init?: Record<string, any>): Record<string, unknown> {
   const acp = spec.wire === "acp";
@@ -102,7 +104,7 @@ function rowView(row: Row): Record<string, unknown> {
       granted: granted(init),
       auth_methods: (init.authMethods ?? []).map((m: any) => ({ id: m.id, name: m.name, ...(m.type && { type: m.type }) })),
       initialize: init } }),
-    ...(p.error && { probe_error: p.error }),
+    ...(p.error && { probe_error: stripAnsi(p.error) }),
   };
   // Each listed ACP version is a surface, in the spec's order; this host speaks version 1 only, so a v2 surface
   // is listed and marked unusable rather than left out (spec: acp-wire.mdx, Choosing a version).
