@@ -1,10 +1,10 @@
 {
-  "name": "fap-driver",
+  "name": "for-agent-protocol-driver",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A thin FAP host with one universal ACP driver",
-  "bin": { "fap-driver": "src/cli.ts" },
+  "description": "A thin For Agent Protocol host with one universal ACP driver",
+  "bin": { "for-agent-protocol-driver": "src/cli.ts" },
   "scripts": {
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"

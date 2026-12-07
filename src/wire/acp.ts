@@ -90,7 +90,7 @@ class Rpc {
 const initializeParams = (fsRead: boolean, fsWrite: boolean) => ({
   protocolVersion: 1,
   clientCapabilities: { fs: { readTextFile: fsRead, writeTextFile: fsWrite }, terminal: false },
-  clientInfo: { name: "fap-driver", version: "0.1.0" },
+  clientInfo: { name: "for-agent-protocol-driver", version: "0.1.0" },
 });
 
 /** Asks the agent's `initialize` without opening a session (spec: acp-wire.mdx, The probe). */
@@ -102,7 +102,7 @@ export async function probeAcp(spec: Spec, cwd: string): Promise<Json> {
   } finally { await rpc.stop(); }
 }
 
-/** The FAP capabilities an `initialize` answer grants (spec: acp-wire.mdx, What the host reads from the agent). */
+/** The For Agent Protocol capabilities an `initialize` answer grants (spec: acp-wire.mdx, What the host reads from the agent). */
 export function granted(init: Json): { resume: boolean; close: boolean } {
   const caps = init.agentCapabilities ?? {};
   return { resume: caps.loadSession === true || caps.sessionCapabilities?.resume != null, close: caps.sessionCapabilities?.close != null };

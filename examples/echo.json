@@ -1,8 +1,8 @@
 {
-  "fap": 1,
+  "for-agent-protocol": 1,
   "id": "echo",
   "label": "Echo",
-  "wire": "fap",
+  "wire": "for-agent-protocol",
   "command": [
     "bun",
     "./echo.ts"

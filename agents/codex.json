@@ -1,5 +1,5 @@
 {
-  "fap": 1,
+  "for-agent-protocol": 1,
   "id": "codex",
   "label": "Codex (ACP adapter)",
   "wire": "acp",

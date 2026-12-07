@@ -1,5 +1,5 @@
 {
-  "fap": 1,
+  "for-agent-protocol": 1,
   "id": "claude",
   "label": "Claude Code (ACP adapter)",
   "wire": "acp",

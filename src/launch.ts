@@ -1,11 +1,11 @@
 import type { Spec } from "./specs.ts";
 
-/** The agent sees the host's environment, the spec's extra `env`, then the host's FAP_* values; no other FAP_* leaks in. */
+/** The agent sees the host's environment, the spec's extra `env`, then the host's FOR_AGENT_PROTOCOL_* values; no other FOR_AGENT_PROTOCOL_* leaks in. */
 export function launchEnv(spec: Spec, host: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
   Object.assign(env, spec.env);
-  for (const key of Object.keys(env)) if (key.startsWith("FAP_")) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith("FOR_AGENT_PROTOCOL_")) delete env[key];
   return Object.assign(env, host);
 }
 

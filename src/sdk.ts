@@ -11,7 +11,7 @@ export interface Client {
   events(options: FollowOptions & { thread: string; all_scope?: boolean }): AsyncGenerator<Record<string, unknown>>;
 }
 
-/** A client of the host on this machine. Threads live in FAP_DRIVER_STATE; calls run in this process,
+/** A client of the host on this machine. Threads live in FOR_AGENT_PROTOCOL_DRIVER_STATE; calls run in this process,
  * and each thread's turns run in its own background runner. */
 export function connect(): Client {
   const client: Record<string, unknown> = { call: (op: string, params: Params = {}) => call(op, params) };

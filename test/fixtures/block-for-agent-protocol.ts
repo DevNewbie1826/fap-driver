@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// A FAP agent whose turn runs until it is steered with "finish" or aborted, so tests need no timing.
+// A For Agent Protocol agent whose turn runs until it is steered with "finish" or aborted, so tests need no timing.
 const emit = (frame: object) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 let turn: { id: string; steers: string[] } | undefined;
 let held: string | undefined, refuse = false;

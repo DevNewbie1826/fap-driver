@@ -1,1 +1,1 @@
-{"fap":1,"id":"noagent","label":"ACP agent that exits before initialize for another reason","wire":"acp","command":["bun","-e","process.exit(1)"]}
+{"for-agent-protocol":1,"id":"noagent","label":"ACP agent that exits before initialize for another reason","wire":"acp","command":["bun","-e","process.exit(1)"]}

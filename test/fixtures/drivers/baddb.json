@@ -1,1 +1,1 @@
-{"fap":1,"id":"baddb","label":"ACP agent whose database can't be opened","wire":"acp","command":["bun","../bad-db.ts"]}
+{"for-agent-protocol":1,"id":"baddb","label":"ACP agent whose database can't be opened","wire":"acp","command":["bun","../bad-db.ts"]}

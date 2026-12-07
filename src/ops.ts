@@ -23,7 +23,7 @@ const REASONING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const MAX_MESSAGE = 32768;
 const CLI = join(import.meta.dir, "cli.ts");
 const quote = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
-export const workspace = (): string => realpathSync(process.env.FAP_DRIVER_WORKSPACE ?? process.cwd());
+export const workspace = (): string => realpathSync(process.env.FOR_AGENT_PROTOCOL_DRIVER_WORKSPACE ?? process.cwd());
 
 /** Refuses a parameter the op doesn't take, and one this host leaves out (spec: schema.mdx, How to read this page). */
 function checkParams(params: Params, accepted: string[], leftOut: string[] = []): Result | null {
@@ -156,7 +156,7 @@ const address = (id: string): string => `${hostname()}/${id}`;
 function receipt(id: string, turnId: string, delivery: string): Record<string, unknown> {
   return {
     thread: id, turn_id: turnId, delivery, result_path: resultPath(id, turnId), events_path: eventsPath(id),
-    watch_command: `FAP_DRIVER_STATE=${quote(stateDir())} bun ${quote(CLI)} watch ${id} --from ${turnId}`, address: address(id),
+    watch_command: `FOR_AGENT_PROTOCOL_DRIVER_STATE=${quote(stateDir())} bun ${quote(CLI)} watch ${id} --from ${turnId}`, address: address(id),
   };
 }
 
@@ -307,7 +307,7 @@ async function threadSend(params: Params): Promise<Result> {
     const running = turnIds(t.thread).find(id => readTurn(t.thread, id).status === "running");
     if (params.expected_turn_id !== undefined && params.expected_turn_id !== running)
       return fail("expected_turn_mismatch", `Turn ${params.expected_turn_id} is not the running turn.`, "thread_read()", { running: running ?? null });
-    const canSteer = spec.wire === "fap" && spec.steer === true;
+    const canSteer = spec.wire === "for-agent-protocol" && spec.steer === true;
     if (delivery === "steer" && !canSteer) return fail("unsupported", `Harness ${t.harness} does not take a steer.`, "Send with delivery: \"follow_up\".", { reason: "steer_unsupported" });
     if (running && canSteer && delivery !== "follow_up") {
       const steer_id = `s-${Bun.randomUUIDv7()}`;

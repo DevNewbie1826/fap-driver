@@ -1,1 +1,1 @@
-{"fap":1,"id":"marked","label":"Blocking FAP that marks a held steer","wire":"fap","command":["bun","../block-fap.ts"],"steer":true,"env":{"BLOCK_MARK":"/tmp/fap-driver-block-mark"}}
+{"for-agent-protocol":1,"id":"marked","label":"Blocking For Agent Protocol that marks a held steer","wire":"for-agent-protocol","command":["bun","../block-for-agent-protocol.ts"],"steer":true,"env":{"BLOCK_MARK":"/tmp/for-agent-protocol-driver-block-mark"}}

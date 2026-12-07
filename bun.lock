@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "fap-driver",
+      "name": "for-agent-protocol-driver",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^5.9.0",

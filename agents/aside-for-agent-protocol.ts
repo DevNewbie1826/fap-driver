@@ -7,16 +7,16 @@ const text = (value: unknown): value is string => typeof value === "string";
 const record = (value: unknown): Json | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
 
-const model = process.env.FAP_MODEL && process.env.FAP_MODEL !== "default" ? ["-m", process.env.FAP_MODEL] : [];
-const effort = process.env.FAP_REASONING ? ["--effort", process.env.FAP_REASONING] : [];
-const permission = process.env.FAP_PRESET === "full-access" ? ["--permission", "full-access"] : [];
+const model = process.env.FOR_AGENT_PROTOCOL_MODEL && process.env.FOR_AGENT_PROTOCOL_MODEL !== "default" ? ["-m", process.env.FOR_AGENT_PROTOCOL_MODEL] : [];
+const effort = process.env.FOR_AGENT_PROTOCOL_REASONING ? ["--effort", process.env.FOR_AGENT_PROTOCOL_REASONING] : [];
+const permission = process.env.FOR_AGENT_PROTOCOL_PRESET === "full-access" ? ["--permission", "full-access"] : [];
 const ignored = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
 
 const send = (frame: Json): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`);
 };
 
-let sessionId: string | undefined = process.env.FAP_SESSION || undefined;
+let sessionId: string | undefined = process.env.FOR_AGENT_PROTOCOL_SESSION || undefined;
 let resumeNoted = false;
 
 interface Turn {

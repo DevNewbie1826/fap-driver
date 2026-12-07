@@ -1,1 +1,1 @@
-{"fap":1,"id":"block","label":"Blocking FAP","wire":"fap","command":["bun","../block-fap.ts"],"steer":true}
+{"for-agent-protocol":1,"id":"block","label":"Blocking For Agent Protocol","wire":"for-agent-protocol","command":["bun","../block-for-agent-protocol.ts"],"steer":true}
