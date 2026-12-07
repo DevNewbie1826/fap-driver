@@ -70,6 +70,17 @@ test("read-only declines the command and sets the mapped session mode", async ()
   expect((await fap.thread_create({ harness: "fake", permission_preset: "auto" })).error.code).toBe("unsupported");
 });
 
+test("reasoning reaches the agent's thought_level option, and a level the spec does not list is refused", async () => {
+  const thread = await make({ harness: "fake", prompt: "thought", reasoning: "low" });
+  const read = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(read.turn.status).toBe("success");
+  expect(read.turn.response).toBe("thought:low");
+  expect((await fap.thread_create({ harness: "fake", reasoning: "max" })).error).toMatchObject({
+    code: "unsupported",
+    details: { reason: "reasoning_unsupported", supported: ["low", "high"] },
+  });
+});
+
 test("with requests: wait a caller answers the request through request_answer", async () => {
   const thread = await make({ harness: "fake", prompt: "tool", requests: "wait" });
   const request = await until(thread, e => e.kind === "request");

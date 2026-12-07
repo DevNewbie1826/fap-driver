@@ -17,6 +17,12 @@
   "acp": {
     "versions": [
       1
+    ],
+    "reasoning": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
     ]
   }
 }

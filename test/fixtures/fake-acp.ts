@@ -4,6 +4,7 @@ type Json = Record<string, any>;
 const send = (m: Json) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
 let nextId = 1000, sessions = 0, mode = "default", loading: unknown;
 const waiting = new Map<number, (result: Json) => void>();
+const config = new Map<string, string>();
 let cancel: (() => void) | undefined;
 const ask = (method: string, params: Json) => new Promise<Json>(resolve => { const id = nextId++; waiting.set(id, resolve); send({ id, method, params }); });
 const say = (sessionId: string, text: string) => send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
@@ -39,6 +40,7 @@ async function prompt(id: number, p: Json) {
     return send({ id, result: { stopReason: "end_turn" } });
   }
   if (text === "mode") { say(sid, `mode:${mode}`); return send({ id, result: { stopReason: "end_turn" } }); }
+  if (text === "thought") { say(sid, `thought:${config.get("thought") ?? "none"}`); return send({ id, result: { stopReason: "end_turn" } }); }
   if (text === "refuse") return send({ id, result: { stopReason: "refusal" } });
   say(sid, `session:${sid} said:${text}`);
   send({ id, result: { stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 3, totalTokens: 10 } } });
@@ -55,7 +57,8 @@ for await (const line of console) {
       break;
     case "session/new":
       if (process.env.FAKE_SLOW_LOAD && loading !== undefined) await Bun.write(process.env.FAKE_SLOW_LOAD, "new after cancel");
-      send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] } } }); break;
+      send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] },
+        configOptions: [{ id: "thought", name: "Thinking", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] }] } }); break;
     case "session/load":
       say(m.params.sessionId, "replayed history");
       // FAKE_SLOW_LOAD: the load never ends on its own; it marks that it started and waits to be withdrawn.
@@ -69,6 +72,7 @@ for await (const line of console) {
       }
       break;
     case "session/set_mode": mode = m.params.modeId; send({ id: m.id, result: {} }); break;
+    case "session/set_config_option": config.set(m.params.configId, m.params.value); send({ id: m.id, result: { configOptions: [] } }); break;
     case "session/prompt": void prompt(m.id, m.params); break;
     case "session/cancel": cancel?.(); break;
     case "session/close": send({ id: m.id, result: {} }); break;
