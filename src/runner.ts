@@ -16,6 +16,12 @@ import { presetAllows, WireError, type Outcome, type PermissionAnswer, type Perm
 export const socketPath = (id: string): string =>
   join(tmpdir(), `fapd-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
 
+export function skillsPrefixed(skills: string[] | undefined, first: boolean, message: string): string {
+  if (!first || !skills?.length) return message;
+  const list = skills.map(path => `- ${path}`).join("\n");
+  return `Before you start, read these skill files and follow them (for a folder, read its SKILL.md and the files it points to):\n${list}\n\n${message}`;
+}
+
 /** One JSON request to the thread's runner, one JSON reply. Null when no runner holds the thread;
  * `{ timed_out: true }` when one does but did not reply within `waitMs`, so it may still act on the request. */
 export async function control(id: string, request: Record<string, unknown>, waitMs = 15_000): Promise<Record<string, any> | null> {
@@ -55,6 +61,7 @@ class TurnLog implements TurnSink {
   private buffer = "";
   response = "";
   failures = 0;
+  reached = false;
   usageTotals?: Usage;
   cost?: number;
   private readonly names = new Map<string, string>();
@@ -65,6 +72,7 @@ class TurnLog implements TurnSink {
   text(chunk: string): void { this.buffer += chunk; this.response += chunk; }
   thinking(text: string): void { this.event("thinking", { text }); }
   notice(text: string): void { this.event("notice", { text }); }
+  delivered(): void { this.reached = true; }
   toolStart(id: string, name: string, input: unknown): void {
     this.flush();
     this.names.set(id, name);
@@ -184,24 +192,26 @@ export async function runRunner(id: string): Promise<void> {
     const started = Date.now();
     appendEvent(id, { turn_id: turn.turn_id, kind: "turn_started", model: thread.model });
     const log = new TurnLog(id, turn.turn_id, pending);
+    const first = !readThread(id).skills_sent;
     let outcome: Outcome;
     current = { turnId: turn.turn_id, stop: new AbortController() };
     try {
       const spec = loadSpecs().specs.find(s => s.id === thread.harness);
       if (!spec || spec.hash !== thread.spec_hash) throw new WireError(`The spec file of harness ${thread.harness} changed or vanished since the thread was created.`, "driver_changed");
       if (!wire) {
-        const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, session_id: thread.session_id, session_file: thread.session_file };
+        const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, skills: thread.skills, session_id: thread.session_id, session_file: thread.session_file };
         wire = await (spec.wire === "acp" ? startAcp : startFap)(spec, ctx, current.stop.signal);
         if (wire.notice) log.notice(wire.notice);
         if (wire.session) log.session(wire.session);
       }
       if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
       current.wire = wire;
-      outcome = await wire.turn(turn.turn_id, turn.message, log);
+      outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, first, turn.message), log);
     } catch (error) {
       outcome = current.stop.signal.aborted ? { status: "interrupted" }
         : { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };
     }
+    if (first && thread.skills?.length && log.reached) writeThread({ ...readThread(id), skills_sent: true });
     current = undefined;
     cancelPending();
     log.flush();

@@ -57,6 +57,7 @@ export class FapConversation {
       if (steer) { this.steers.delete(raw.id); steer(raw.status === "applied" ? "applied" : "not_applied"); return; }
       const turn = this.turns.find(t => t.id === raw.id && !t.accepted);
       if (!turn) return;
+      turn.sink.delivered();
       if (raw.status === "active" || raw.status === "queued") { turn.accepted = true; turn.ack.resolve(true); return; }
       this.turns.splice(this.turns.indexOf(turn), 1);
       turn.done.resolve({ status: "error", error: typeof raw.reason === "string" ? raw.reason : `the agent answered the prompt with status ${shown(raw.status)}` });

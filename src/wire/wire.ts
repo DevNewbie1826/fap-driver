@@ -14,6 +14,8 @@ export interface TurnSink {
   toolEnd(id: string, output: string, failed: boolean): void;
   usage(usage: Partial<Usage>, cost_usd?: number): void;
   session(id: string, file?: string): void;
+  /** The agent answered this turn's prompt, so the prompt reached it. */
+  delivered(): void;
   /** `withdrawn` fires when the agent withdraws the request; it then resolves `cancelled`. */
   permission(ask: PermissionAsk, withdrawn?: AbortSignal): Promise<PermissionAnswer>;
 }
@@ -25,7 +27,7 @@ export interface Outcome {
 
 export interface WireContext {
   thread: string; cwd: string; model: string; reasoning?: string; preset: Preset;
-  session_id?: string; session_file?: string;
+  skills?: string[]; session_id?: string; session_file?: string;
 }
 
 export type Steering = "applied" | "not_applied" | "uncertain";

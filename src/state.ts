@@ -18,7 +18,7 @@ export type RequestsSetting = "preset" | "wait" | { answer_ms: number };
 export interface ThreadRecord {
   thread: string; name: string; harness: string; surface: string; spec_path: string; spec_hash: string;
   cwd: string; workspace: string; model: string; reasoning?: string; permission_preset: Preset;
-  requests: RequestsSetting; archived: boolean; session_id?: string; session_file?: string;
+  requests: RequestsSetting; skills?: string[]; skills_sent?: boolean; archived: boolean; session_id?: string; session_file?: string;
   created_at: string; updated_at: string;
 }
 export type TurnStatus = "queued" | "running" | "success" | "error" | "canceled" | "interrupted" | "lost";
