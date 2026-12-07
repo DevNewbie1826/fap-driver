@@ -71,6 +71,14 @@ test("read-only declines the command and sets the mapped session mode", async ()
   expect((await forAgentProtocol.thread_create({ harness: "fake", permission_preset: "auto" })).error.code).toBe("unsupported");
 });
 
+test("a preset mode the agent does not offer ends the turn error with mode_not_found, naming the modes it offers", async () => {
+  const thread = await make({ harness: "nomode", prompt: "one" });
+  const turn = (await forAgentProtocol.thread_read({ thread, wait_ms: 20000 })).turn;
+  expect(turn.status).toBe("error");
+  expect(turn.error_kind).toBe("mode_not_found");
+  expect(turn.error).toContain("It offers: default, plan.");
+});
+
 test("reasoning reaches the agent's thought_level option, and a level the spec does not list is refused", async () => {
   const thread = await make({ harness: "fake", prompt: "thought", reasoning: "low" });
   const read = await forAgentProtocol.thread_read({ thread, wait_ms: 20000 });

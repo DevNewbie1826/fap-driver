@@ -1,0 +1,1 @@
+{"for-agent-protocol":1,"id":"nomode","label":"Fake ACP mapping a mode it lacks","wire":"acp","command":["bun","../fake-acp.ts"],"acp":{"presets":{"full-access":{"mode":"agent-full-access"}}}}

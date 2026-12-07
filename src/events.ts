@@ -1,4 +1,4 @@
-import { watch } from "node:fs";
+import { watch, type FSWatcher } from "node:fs";
 import { reconcile } from "./ops.ts";
 import { eventsPath, readEvents, readTurn, runnerHolder, turnIds } from "./state.ts";
 
@@ -20,7 +20,10 @@ export async function* follow(id: string, options: FollowOptions = {}): AsyncGen
   };
   let seen = 0;
   const changed = { wake: () => {} };
-  const watcher = watch(eventsPath(id), () => changed.wake());
+  // With the user's inotify instances used up, watch() throws EMFILE (or ENOSPC); the one-second re-read below still follows the file.
+  let watcher: FSWatcher | undefined;
+  try { watcher = watch(eventsPath(id), () => changed.wake()); }
+  catch (error) { if (!(["EMFILE", "ENOSPC"] as unknown[]).includes((error as NodeJS.ErrnoException).code)) throw error; }
   try {
     for (;;) {
       await reconcile(id);
@@ -36,7 +39,7 @@ export async function* follow(id: string, options: FollowOptions = {}): AsyncGen
         options.signal?.addEventListener("abort", () => changed.wake(), { once: true });
       });
     }
-  } finally { watcher.close(); }
+  } finally { watcher?.close(); }
 }
 
 const fold = (text: string): string => {
