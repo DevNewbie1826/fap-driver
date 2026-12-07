@@ -124,6 +124,7 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
   const presetMap = spec.acp?.presets?.[ctx.preset] ?? {};
   const fsRead = spec.acp?.fs !== false, fsWrite = presetAllows(ctx.preset, "file_change");
   const root = realpathSync(ctx.cwd);
+  const skillRoots = (ctx.skills ?? []).flatMap(p => { try { return [realpathSync(p)]; } catch { return []; } });
   let sink: TurnSink | undefined;
   let loading = false;
   const started = new Set<string>();
@@ -161,7 +162,7 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
         if (!fsRead) throw new RpcError(-32601, "Method not found");
         let path: string;
         try { path = realpathSync(String(params.path)); } catch { throw new RpcError(-32002, `Resource not found: ${params.path}`); }
-        if (!insideRoot(root, path)) refuse(`Refused a read outside the thread's folder: ${params.path}`);
+        if (!insideRoot(root, path) && !skillRoots.some(s => insideRoot(s, path))) refuse(`Refused a read outside the thread's folder: ${params.path}`);
         if (!statSync(path).isFile()) refuse(`Refused a read of something that is not a regular file: ${params.path}`);
         let lines = readFileSync(path, "utf8").split("\n");
         if (typeof params.line === "number") lines = lines.slice(Math.max(0, params.line - 1));

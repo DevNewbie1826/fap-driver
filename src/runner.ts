@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { loadSpecs } from "./specs.ts";
 import {
-  addTurn, appendEvent, now, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
+  addTurn, appendEvent, now, readResult, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
   writeJson, writeThread, writeTurn, resultPath, type TurnRecord, type TurnResult, type Usage,
 } from "./state.ts";
 import { startAcp } from "./wire/acp.ts";
@@ -16,8 +16,8 @@ import { presetAllows, WireError, type Outcome, type PermissionAnswer, type Perm
 export const socketPath = (id: string): string =>
   join(tmpdir(), `fapd-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
 
-export function skillsPrefixed(skills: string[] | undefined, turnId: string, message: string): string {
-  if (turnId !== "t0001" || !skills?.length) return message;
+export function skillsPrefixed(skills: string[] | undefined, first: boolean, message: string): string {
+  if (!first || !skills?.length) return message;
   const list = skills.map(path => `- ${path}`).join("\n");
   return `Before you start, read these skill files and follow them (for a folder, read its SKILL.md and the files it points to):\n${list}\n\n${message}`;
 }
@@ -196,14 +196,15 @@ export async function runRunner(id: string): Promise<void> {
       const spec = loadSpecs().specs.find(s => s.id === thread.harness);
       if (!spec || spec.hash !== thread.spec_hash) throw new WireError(`The spec file of harness ${thread.harness} changed or vanished since the thread was created.`, "driver_changed");
       if (!wire) {
-        const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, session_id: thread.session_id, session_file: thread.session_file };
+        const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, skills: thread.skills, session_id: thread.session_id, session_file: thread.session_file };
         wire = await (spec.wire === "acp" ? startAcp : startFap)(spec, ctx, current.stop.signal);
         if (wire.notice) log.notice(wire.notice);
         if (wire.session) log.session(wire.session);
       }
       if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
       current.wire = wire;
-      outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, turn.turn_id, turn.message), log);
+      const first = !turnIds(id).some(t => t !== turn.turn_id && readResult(id, t)?.status === "success");
+      outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, first, turn.message), log);
     } catch (error) {
       outcome = current.stop.signal.aborted ? { status: "interrupted" }
         : { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };

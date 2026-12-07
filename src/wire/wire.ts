@@ -25,7 +25,7 @@ export interface Outcome {
 
 export interface WireContext {
   thread: string; cwd: string; model: string; reasoning?: string; preset: Preset;
-  session_id?: string; session_file?: string;
+  skills?: string[]; session_id?: string; session_file?: string;
 }
 
 export type Steering = "applied" | "not_applied" | "uncertain";

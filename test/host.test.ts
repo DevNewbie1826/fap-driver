@@ -35,6 +35,7 @@ test("harnesses lists the ACP and FAP specs and rejects a wire this host does no
   expect(fake.surfaces[0].acp.agent.name).toBe("fake-acp");
   expect(fake.capabilities.presets).toEqual(["full-access", "read-only"]);
   expect(fake.capabilities.resume).toBe(true);
+  expect(list.harnesses.find((h: { id: string; capabilities: { reasoning: string[] } }) => h.id === "agy")?.capabilities.reasoning).toEqual(["low", "medium", "high", "xhigh"]);
   expect(list.rejected.map((r: any) => r.reason)).toContain('FAP spec: wire: must be fap or acp (this host does not serve "terminal")');
 });
 
@@ -96,6 +97,7 @@ test("skills are named at the start of the first turn only, shown on the thread,
   expect(read.thread.skills).toEqual(skills);
   expect(read.thread.handed_skills).toBe(2);
   const listed = (await fap.thread_list({})).threads.find((t: { thread: string }) => t.thread === thread);
+  expect(listed?.skills).toEqual(skills);
   expect(listed?.handed_skills).toBe(2);
   await fap.thread_send({ thread, message: "again" });
   const next = await fap.thread_read({ thread, wait_ms: 20000 });
@@ -120,6 +122,20 @@ test("skills are named at the start of the first turn only, shown on the thread,
     });
   }
   expect((await fap.thread_create({ harness: "fake", skills: "x" })).error.code).toBe("invalid_arguments");
+});
+
+test("skills reach a thread created without a prompt, and the agent may read a handed skill outside the thread's folder", async () => {
+  const cwd = join(root, "work-skills");
+  mkdirSync(cwd);
+  const outsideSkill = join(root, "outside-skill.md");
+  writeFileSync(outsideSkill, "# Outside skill");
+  const thread = await make({ harness: "fake", cwd, skills: [outsideSkill] });
+  await fap.thread_send({ thread, message: "hello" });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nhello$/);
+  await fap.thread_send({ thread, message: `read ${outsideSkill}` });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("content:# Outside skill");
+  await fap.thread_send({ thread, message: `read ${join(root, "note.txt")}` });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toStartWith("error:");
 });
 
 test("with requests: wait a caller answers the request through request_answer", async () => {

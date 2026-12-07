@@ -69,7 +69,7 @@ Browser and OAuth logins need a person. An agent running headless can't complete
 
 Run `harnesses` and read each row's `capabilities` (`presets`, `reasoning`, `models`).
 
-- `model`: `capabilities.models` reads `"free"`: the host passes `model` through. When the agent does not list that model, the first turn ends `error` with `error_kind: "model_not_found"`, and `turn.error` names the models the agent takes, so a call with a wrong model shows the valid ones.
+- `model`: `capabilities.models` reads `"free"`: the host passes `model` through. On an ACP harness, when the agent does not list that model, the first turn ends `error` with `error_kind: "model_not_found"`, and `turn.error` names the models the agent takes, so a call with a wrong model shows the valid ones (other wires pass `model` to the agent as is).
 - `reasoning`: `thread_create` takes `reasoning`, a thinking level. `capabilities.reasoning` lists the levels that harness takes; an empty list means it takes none. A level not listed is refused with `unsupported`, `details.reason: "reasoning_unsupported"` and `details.supported` (the list). On an ACP harness, the host sets the agent's thought-level option to that value when the session opens.
 
 ```sh
@@ -81,7 +81,7 @@ echo '{"harness":"agy","name":"summary","model":"<a model the agent lists>","rea
 
 `thread_create` takes `skills`, a list of absolute paths, each a `SKILL.md` file or a skill folder. Each path must be absolute, exist and be readable; otherwise the create is refused with `invalid_arguments` and a message naming the path and why.
 
-The host copies nothing and adds no per-harness folders: it puts one short instruction at the start of the thread's first turn (the create's `prompt`, or the first `thread_send` when the create has no prompt) telling the agent to read those files first and follow them (for a folder, its `SKILL.md` and the files it points to), with the paths listed. It works the same for every harness. The agent must be able to read those paths, so they must be on the agent's machine.
+The host copies nothing and adds no per-harness folders: it puts one short instruction at the start of the thread's first turn (the create's `prompt`, or the first `thread_send` when the create has no prompt), or the next one if no turn has ended `success` yet, telling the agent to read those files first and follow them (for a folder, its `SKILL.md` and the files it points to), with the paths listed. It works the same for every harness. The agent must be able to read those paths, so they must be on the agent's machine; over ACP, the host also serves reads of those paths outside the thread's folder.
 
 `thread_read` and `thread_list` show the thread's `skills` list and `handed_skills`, its count.
 
