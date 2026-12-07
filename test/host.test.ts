@@ -404,6 +404,13 @@ test("a probe that fails on OpenCode's database error points to a fresh data fol
   expect(list.harnesses.find((h: any) => h.id === "noagent").surfaces[0]).toMatchObject({ reason: "probe_failed", next_action: expect.stringContaining("Install the agent") });
 });
 
+test("a probe error in ANSI colours is shown without the escape codes and still points to a fresh data folder", async () => {
+  const list = await forAgentProtocol.harnesses();
+  const surface = list.harnesses.find((h: any) => h.id === "colour").surfaces[0];
+  expect(surface).toMatchObject({ reason: "probe_failed", probe_error: "the agent exited with code 1: Error: Database is not empty and has no session table" });
+  expect(surface.next_action).toContain("XDG_DATA_HOME=$(mktemp -d)");
+});
+
 test("refusals: unknown and left-out parameters, keyed repeats, names and scope", async () => {
   expect((await forAgentProtocol.thread_create({ harness: "fake", prompt: null, name: "nulled" })).kind).toBe("ok");
   expect((await forAgentProtocol.thread_create({ harness: "fake", cwd: 5 })).error.code).toBe("invalid_arguments");
