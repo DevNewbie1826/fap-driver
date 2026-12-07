@@ -134,6 +134,7 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
   const onUpdate = (params: Json): void => {
     const u = params.update ?? {};
     if (loading || !sink) return;
+    sink.delivered();
     switch (u.sessionUpdate) {
       case "agent_message_chunk": if (u.content?.type === "text") sink.text(u.content.text); return;
       case "agent_thought_chunk": if (u.content?.type === "text") sink.thinking(u.content.text); return;

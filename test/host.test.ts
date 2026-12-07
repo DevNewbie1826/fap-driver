@@ -184,6 +184,17 @@ test("a turn the agent never answered does not use up the skill instruction", as
   expect(next.turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nagain$/);
 });
 
+test("a turn the agent began answering uses up the skill instruction, even if the agent then exits", async () => {
+  const skillFile = join(root, "SKILL.md");
+  writeFileSync(skillFile, "# Demo skill");
+  const thread = await make({ harness: "fake", prompt: "stream-die", skills: [skillFile] });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
+  await fap.thread_send({ thread, message: "again" });
+  const next = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(next.turn.response).toEndWith("said:again");
+  expect(next.turn.response).not.toContain("skill files");
+});
+
 test("with requests: wait a caller answers the request through request_answer", async () => {
   const thread = await make({ harness: "fake", prompt: "tool", requests: "wait" });
   const request = await until(thread, e => e.kind === "request");
