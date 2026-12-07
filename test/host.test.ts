@@ -196,12 +196,14 @@ test("an update that is not part of an answer does not use up the skill instruct
 test("a turn the agent began answering uses up the skill instruction, even if the agent then exits", async () => {
   const skillFile = join(root, "SKILL.md");
   writeFileSync(skillFile, "# Demo skill");
-  const thread = await make({ harness: "fake", prompt: "stream-die", skills: [skillFile] });
-  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
-  await fap.thread_send({ thread, message: "again" });
-  const next = await fap.thread_read({ thread, wait_ms: 20000 });
-  expect(next.turn.response).toEndWith("said:again");
-  expect(next.turn.response).not.toContain("skill files");
+  for (const prompt of ["stream-die", "plan-die"]) {
+    const thread = await make({ harness: "fake", prompt, skills: [skillFile] });
+    expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
+    await fap.thread_send({ thread, message: "again" });
+    const next = await fap.thread_read({ thread, wait_ms: 20000 });
+    expect(next.turn.response).toEndWith("said:again");
+    expect(next.turn.response).not.toContain("skill files");
+  }
 });
 
 test("with requests: wait a caller answers the request through request_answer", async () => {
