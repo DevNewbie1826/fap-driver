@@ -30,7 +30,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## For Agent Protocol specification (Sisyphus Labs, https://github.com/sisyphuslabs, commit b10d97e)
+## For Agent Protocol (https://github.com/sisyphuslabs/f%61p @ b10d97e)
 
 `examples/echo.ts` is the minimal agent of `docs/examples/minimal-agent.mdx`.
 

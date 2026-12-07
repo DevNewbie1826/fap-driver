@@ -1,6 +1,6 @@
 # for-agent-protocol-driver
 
-A thin [For Agent Protocol](https://github.com/sisyphuslabs) host with one universal ACP driver. A caller creates a thread on an agent, sends it messages, waits on a receipt and reads the answer. The same calls work for every agent below. Four of them attach through ACP with one spec file each and no per-agent code. Aside, which has no ACP, goes through one small converter that speaks the For Agent Protocol wire.
+A thin [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) host with one universal ACP driver. A caller creates a thread on an agent, sends it messages, waits on a receipt and reads the answer. The same calls work for every agent below. Four of them attach through ACP with one spec file each and no per-agent code. Aside, which has no ACP, goes through one small converter that speaks the For Agent Protocol wire.
 
 | Agent | Spec | Launches | Wire |
 |---|---|---|---|
@@ -53,7 +53,7 @@ await forAgentProtocol.thread_close({ thread: made.thread.thread })
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
 - **codex**: install the ACP adapter `codex-acp` with Codex signed in. Preset: `full-access` (mode `agent-full-access`).
 - **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and a steer to `aside session steer` once the session id is known (from a resumed turn). Aside prints nothing until its final answer, so a turn shows only its final text. It offers the `full-access` preset only, the one the converter can enforce.
-- **your own agent**: put a spec file `<id>.json` in `~/.config/for-agent-protocol-driver/drivers/` (or the folder `FOR_AGENT_PROTOCOL_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. A bridge on the for-agent-protocol wire can name the agent it drives and the presets it really enforces in this host's own block, `"x_for_agent_protocol_driver": { "binary": "aside", "presets": ["full-access"] }`: `harnesses` then finds that binary, not the bridge. [examples/echo.json](examples/echo.json) attaches the For Agent Protocol minimal echo agent:
+- **your own agent**: put a spec file `<id>.json` in `~/.config/for-agent-protocol-driver/drivers/` (or the folder `FOR_AGENT_PROTOCOL_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. A bridge on the For Agent Protocol wire can name the agent it drives and the presets it really enforces in this host's own block, `"x_for_agent_protocol_driver": { "binary": "aside", "presets": ["full-access"] }`: `harnesses` then finds that binary, not the bridge. [examples/echo.json](examples/echo.json) attaches the For Agent Protocol minimal echo agent:
 
 ```sh
 FOR_AGENT_PROTOCOL_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_create '{"harness":"echo","prompt":"hi"}'
@@ -65,7 +65,7 @@ FOR_AGENT_PROTOCOL_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_creat
 
 ## What it implements
 
-The core every For Agent Protocol host must offer (the specification's `docs/protocol/schema.mdx`, What a host must offer):
+The core every For Agent Protocol host must offer ([schema.mdx, What a host must offer](https://github.com/sisyphuslabs/f%61p/blob/main/docs/protocol/schema.mdx)):
 
 - `harnesses`, `thread_create`, `thread_send`, `thread_read`, `thread_list`, `thread_interrupt`, `thread_close`, and `request_answer`, which the ACP wire needs. Every call answers `{ kind: "ok", ... }` or `{ kind: "error", error: { code, message, next_action?, details? } }`.
 - Receipts with `result_path`, `events_path` and `watch_command`, and idempotency keys on create and send.
@@ -102,4 +102,4 @@ The tests drive the host through the SDK against a stand-in ACP agent ([test/fix
 
 ## License
 
-Parts are adapted from [ovis](https://github.com/ovis-sh/ovis) (MIT) and the For Agent Protocol specification's examples by [Sisyphus Labs](https://github.com/sisyphuslabs) (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Parts are adapted from [ovis](https://github.com/ovis-sh/ovis) (MIT) and the [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) examples (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

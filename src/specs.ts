@@ -10,7 +10,7 @@ export interface Spec {
   default_model?: string; steer?: boolean; resume?: boolean; usage?: "tokens" | "tokens+cost" | "none";
   env?: Record<string, string>;
   acp?: { versions?: (1 | 2)[]; presets?: Partial<Record<Preset, AcpPreset>>; reasoning?: string[]; fs?: boolean };
-  /** This host's own block, for a bridge on the for-agent-protocol wire: the agent binary it drives (looked up for discovery,
+  /** This host's own block, for a bridge on the For Agent Protocol wire: the agent binary it drives (looked up for discovery,
    * since the command names only the bridge) and the presets the bridge really enforces. */
   x_for_agent_protocol_driver?: { binary?: string; presets?: Preset[] };
   /** Filled by the loader: the command with `./` and `../` words resolved against the spec's folder and the program found. */
@@ -30,7 +30,7 @@ function problem(raw: Record<string, unknown>): string | null {
   if (raw["for-agent-protocol"] !== 1) return "for-agent-protocol: must be 1";
   if (typeof raw.id !== "string" || !/^[a-z][a-z0-9-]{1,31}$/.test(raw.id)) return "id: must be 2 to 32 of a-z 0-9 -, starting with a letter";
   if (typeof raw.label !== "string" || raw.label === "") return "label: must be a non-empty string";
-  // This host serves the for-agent-protocol and acp wires; the terminal bridge is left out (spec: schema.mdx, What a host must offer).
+  // This host serves the For Agent Protocol and ACP wires; the terminal bridge is left out (spec: schema.mdx, What a host must offer).
   if (raw.wire !== "for-agent-protocol" && raw.wire !== "acp") return `wire: must be for-agent-protocol or acp (this host does not serve ${JSON.stringify(raw.wire)})`;
   if (!isStrings(raw.command) || raw.command.length === 0 || raw.command[0] === "") return "command: must be a non-empty list of strings";
   if (raw.default_model !== undefined && typeof raw.default_model !== "string") return "default_model: must be a string";
