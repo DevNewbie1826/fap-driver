@@ -78,7 +78,7 @@ const V1_ONLY = "This host speaks ACP version 1 only: list 1 in the spec's acp.v
 /** OpenCode's message when `opencode acp` can't open its local database (README.md, "Each agent"). */
 const OPENCODE_DB_ERROR = "Database is not empty and has no session table";
 const FRESH_DATA = "Leave the agent's database alone and give it a fresh data folder, the same on every call: export XDG_DATA_HOME=$(mktemp -d) OPENCODE_DB=opencode.db, then harnesses({ refresh: true })";
-const ANSI_CSI = /\u001b\[[0-9;?]*[ -\/]*[@-~]/g;
+const ANSI_CSI = /\u001b\[[0-?]*[ -\/]*[@-~]/g;
 const stripAnsi = (text: string): string => text.replace(ANSI_CSI, "");
 const nextAction = (row: Row): string =>
   row.reason === "acp_v2_unsupported" ? V1_ONLY
