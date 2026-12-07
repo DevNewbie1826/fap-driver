@@ -50,6 +50,7 @@ async function prompt(id: number, p: Json) {
   }
   if (text.endsWith("\n\nmeta-die")) {
     send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "available_commands_update", availableCommands: [] } } });
+    send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "usage_update", used: 0, size: 1000 } } });
     process.exit(1);
   }
   say(sid, `session:${sid} said:${text}`);

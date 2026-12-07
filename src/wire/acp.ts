@@ -11,7 +11,7 @@ class RpcError extends Error { constructor(readonly code: number, message: strin
 /** The host's own code for a request the agent never answered because its process exited. */
 const AGENT_EXITED = -32099;
 /** Updates an agent may send about its session at any time; every other update during a turn answers the prompt. */
-const SESSION_METADATA = new Set(["available_commands_update", "current_mode_update", "config_option_update", "session_info_update"]);
+const SESSION_METADATA = new Set(["available_commands_update", "current_mode_update", "config_option_update", "session_info_update", "usage_update"]);
 
 /** JSON-RPC 2.0 over the agent's stdin and stdout, one object per line. */
 class Rpc {
