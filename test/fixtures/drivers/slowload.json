@@ -1,1 +1,0 @@
-{"for-agent-protocol":1,"id":"slowload","label":"Fake ACP, slow load","wire":"acp","command":["bun","../fake-acp.ts"],"env":{"FAKE_SLOW_LOAD":"/tmp/for-agent-protocol-driver-slowload-mark"}}

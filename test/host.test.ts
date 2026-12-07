@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { connect } from "../src/sdk.ts";
 import { stateDir } from "../src/state.ts";
 
@@ -16,6 +16,25 @@ const make = async (params: Record<string, unknown>) => {
 async function until(thread: string, match: (e: Record<string, unknown>) => boolean) {
   for await (const e of forAgentProtocol.events({ thread, replay: true })) if (match(e)) return e;
   throw new Error("stream ended");
+}
+
+/** A Unix socket in a folder of the test's own that a fixture signals on (test/fixtures/signal.ts), one line per signal.
+ * `next` resolves at the first line equal to `text`, whether it came before or after the call. */
+function signals() {
+  const path = join(mkdtempSync(join(root, "signal-")), "s.sock");
+  const lines: string[] = [];
+  const waiting: { text: string; resolve: () => void }[] = [];
+  const pending = new WeakMap<object, string>();
+  const server = Bun.listen({ unix: path, socket: { data(socket, data) {
+    const parts = ((pending.get(socket) ?? "") + data.toString()).split("\n");
+    pending.set(socket, parts.pop() ?? "");
+    for (const line of parts) { lines.push(line); for (const w of waiting) if (w.text === line) w.resolve(); }
+  } } });
+  return {
+    path, lines,
+    next: (text: string) => lines.includes(text) ? Promise.resolve() : new Promise<void>(resolve => waiting.push({ text, resolve })),
+    stop: () => server.stop(true),
+  };
 }
 
 beforeAll(() => {
@@ -69,6 +88,14 @@ test("read-only declines the command and sets the mapped session mode", async ()
   await forAgentProtocol.thread_send({ thread, message: "mode" });
   expect((await forAgentProtocol.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("mode:plan");
   expect((await forAgentProtocol.thread_create({ harness: "fake", permission_preset: "auto" })).error.code).toBe("unsupported");
+});
+
+test("a preset mode the agent does not offer ends the turn error with mode_not_found, naming the modes it offers", async () => {
+  const thread = await make({ harness: "nomode", prompt: "one" });
+  const turn = (await forAgentProtocol.thread_read({ thread, wait_ms: 20000 })).turn;
+  expect(turn.status).toBe("error");
+  expect(turn.error_kind).toBe("mode_not_found");
+  expect(turn.error).toContain("It offers: default, plan.");
 });
 
 test("reasoning reaches the agent's thought_level option, and a level the spec does not list is refused", async () => {
@@ -293,21 +320,20 @@ test("a steer refused after the thread closed fails instead of queuing a turn", 
 }, 30000);
 
 test("a steer that fails within the host's wait answers the failed shape, not a turn receipt", async () => {
-  const mark = "/tmp/for-agent-protocol-driver-block-mark";
-  rmSync(mark, { force: true });
-  const thread = await make({ harness: "marked", prompt: "go" });
-  await until(thread, e => e.kind === "tool");
-  const held = Promise.withResolvers<void>();
-  const watcher = watch("/tmp", (_, file) => { if (file === basename(mark)) held.resolve(); });
-  const sending = forAgentProtocol.thread_send({ thread, message: "holdno" });
-  await held.promise;
-  watcher.close();
-  expect((await forAgentProtocol.thread_close({ thread, force: true })).closed).toBe(true);
-  const sent = await sending;
-  expect(sent).toMatchObject({ delivery: "steer", status: "failed" });
-  expect(sent.turn_id).toBeUndefined();
-  expect(await Bun.file(sent.receipt_path).json()).toMatchObject({ status: "failed" });
-  rmSync(mark, { force: true });
+  const signal = signals();
+  process.env.BLOCK_SIGNAL = signal.path;
+  try {
+    const thread = await make({ harness: "block", prompt: "go" });
+    await until(thread, e => e.kind === "tool");
+    const held = signal.next("held");
+    const sending = forAgentProtocol.thread_send({ thread, message: "holdno" });
+    await held;
+    expect((await forAgentProtocol.thread_close({ thread, force: true })).closed).toBe(true);
+    const sent = await sending;
+    expect(sent).toMatchObject({ delivery: "steer", status: "failed" });
+    expect(sent.turn_id).toBeUndefined();
+    expect(await Bun.file(sent.receipt_path).json()).toMatchObject({ status: "failed" });
+  } finally { delete process.env.BLOCK_SIGNAL; signal.stop(); }
 });
 
 test("the state folder resolves to an absolute path, so a receipt path means one file to every process", () => {
@@ -342,20 +368,22 @@ test("watch_command prints the turn and exits at idle", async () => {
 });
 
 test("an interrupt while a resumed session loads withdraws the load and ends the turn interrupted", async () => {
-  const mark = "/tmp/for-agent-protocol-driver-slowload-mark";
-  rmSync(mark, { force: true });
-  const thread = await make({ harness: "slowload", prompt: "one" });
-  for await (const e of forAgentProtocol.events({ thread, replay: true, until_idle: true })) if (e.kind === "idle") break;
-  const started = Promise.withResolvers<void>();
-  const watcher = watch("/tmp", (_, file) => { if (file === basename(mark)) started.resolve(); });
-  await forAgentProtocol.thread_send({ thread, message: "two" });
-  await started.promise;
-  watcher.close();
-  expect((await forAgentProtocol.thread_interrupt({ thread })).interrupted).toBe(true);
-  expect((await forAgentProtocol.thread_read({ thread, wait_ms: 20000 })).turn).toMatchObject({ turn_id: "t0002", status: "interrupted" });
-  for await (const e of forAgentProtocol.events({ thread, until_idle: true })) if (e.kind === "idle") break;
-  expect(await Bun.file(mark).text()).toBe("cancelled");
-  rmSync(mark, { force: true });
+  const signal = signals();
+  process.env.FAKE_SLOW_LOAD = signal.path;
+  try {
+    const thread = await make({ harness: "fake", prompt: "one" });
+    for await (const e of forAgentProtocol.events({ thread, replay: true, until_idle: true })) if (e.kind === "idle") break;
+    const loading = signal.next("loading");
+    await forAgentProtocol.thread_send({ thread, message: "two" });
+    await loading;
+    const cancelled = signal.next("cancelled");
+    expect((await forAgentProtocol.thread_interrupt({ thread })).interrupted).toBe(true);
+    expect((await forAgentProtocol.thread_read({ thread, wait_ms: 20000 })).turn).toMatchObject({ turn_id: "t0002", status: "interrupted" });
+    for await (const e of forAgentProtocol.events({ thread, until_idle: true })) if (e.kind === "idle") break;
+    await cancelled;
+    // The withdrawn load was not followed by a fresh session.
+    expect(signal.lines).toEqual(["loading", "cancelled"]);
+  } finally { delete process.env.FAKE_SLOW_LOAD; signal.stop(); }
 });
 
 test("a request the agent withdraws resolves cancelled and the agent gets -32800", async () => {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // A stand-in ACP v1 agent. Its behaviour is chosen by the prompt text, so tests need no timing.
+import { signal } from "./signal.ts";
 type Json = Record<string, any>;
 const send = (m: Json) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
 let nextId = 1000, sessions = 0, mode = "default", loading: unknown;
@@ -67,19 +68,19 @@ for await (const line of console) {
         agentCapabilities: { loadSession: true, promptCapabilities: {}, sessionCapabilities: { close: {} } } } });
       break;
     case "session/new":
-      if (process.env.FAKE_SLOW_LOAD && loading !== undefined) await Bun.write(process.env.FAKE_SLOW_LOAD, "new after cancel");
+      if (process.env.FAKE_SLOW_LOAD && loading !== undefined) await signal(process.env.FAKE_SLOW_LOAD, "new after cancel");
       send({ id: m.id, result: { sessionId: `s-${++sessions}`, modes: { currentModeId: mode, availableModes: [{ id: "default" }, { id: "plan" }] },
         configOptions: [{ id: "thought", name: "Thinking", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] }] } }); break;
     case "session/load":
       say(m.params.sessionId, "replayed history");
-      // FAKE_SLOW_LOAD: the load never ends on its own; it marks that it started and waits to be withdrawn.
-      if (process.env.FAKE_SLOW_LOAD) { loading = m.id; await Bun.write(process.env.FAKE_SLOW_LOAD, "loading"); break; }
+      // FAKE_SLOW_LOAD (a signal socket): the load never ends on its own; it signals that it started and waits to be withdrawn.
+      if (process.env.FAKE_SLOW_LOAD) { loading = m.id; await signal(process.env.FAKE_SLOW_LOAD, "loading"); break; }
       send({ id: m.id, result: {} });
       break;
     case "$/cancel_request":
       if (m.params.requestId === loading) {
         send({ id: loading, error: { code: -32800, message: "cancelled" } });
-        await Bun.write(process.env.FAKE_SLOW_LOAD!, "cancelled");
+        await signal(process.env.FAKE_SLOW_LOAD!, "cancelled");
       }
       break;
     case "session/set_mode": mode = m.params.modeId; send({ id: m.id, result: {} }); break;

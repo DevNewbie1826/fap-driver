@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // A For Agent Protocol agent whose turn runs until it is steered with "finish" or aborted, so tests need no timing.
+import { signal } from "./signal.ts";
 const emit = (frame: object) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 let turn: { id: string; steers: string[] } | undefined;
 let held: string | undefined, refuse = false;
@@ -13,7 +14,7 @@ for await (const line of console) {
     // "hold": the ack is held until "finish", past the host's wait, as a slow steer command makes it.
     if (turn && (f.message === "hold" || f.message === "holdno")) {
       held = f.id; refuse = f.message === "holdno";
-      if (process.env.BLOCK_MARK) await Bun.write(process.env.BLOCK_MARK, "held");
+      if (process.env.BLOCK_SIGNAL) await signal(process.env.BLOCK_SIGNAL, "held");
       continue;
     }
     if (held && f.message === "finish") { emit({ type: "ack", id: held, status: "applied" }); turn?.steers.push("hold"); held = undefined; }

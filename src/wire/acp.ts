@@ -225,7 +225,13 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
       opened = await rpc.request("session/new", open);
       sessionId = String(opened.sessionId);
     }
-    if (presetMap.mode !== undefined) await rpc.request("session/set_mode", { sessionId, modeId: presetMap.mode });
+    if (presetMap.mode !== undefined) {
+      const modes: string[] = (opened.modes?.availableModes ?? []).map((m: Json) => String(m.id));
+      if (modes.length > 0 && !modes.includes(presetMap.mode))
+        throw new WireError(`The agent does not offer mode ${presetMap.mode}, which preset ${ctx.preset} maps to. It offers: ${modes.join(", ")}.`, "mode_not_found",
+          "Update the agent's ACP adapter to the version the spec file targets, or pick another preset.");
+      await rpc.request("session/set_mode", { sessionId, modeId: presetMap.mode });
+    }
     for (const [configId, value] of Object.entries(presetMap.config ?? {})) await rpc.request("session/set_config_option", { sessionId, configId, value });
     const options: Json[] = Array.isArray(opened.configOptions) ? opened.configOptions : [];
     if (ctx.model !== "default") {
