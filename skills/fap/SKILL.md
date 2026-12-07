@@ -79,9 +79,9 @@ echo '{"harness":"agy","name":"summary","model":"<a model the agent lists>","rea
 
 ## Hand skills to the agent
 
-`thread_create` takes `skills`, a list of absolute paths, each a `SKILL.md` file or a skill folder. Each path must be absolute, exist and be readable; otherwise the create is refused with `invalid_arguments` and a message naming the path and why.
+`thread_create` takes `skills`, a list of absolute paths, each a `SKILL.md` file or a folder holding a readable `SKILL.md`. Each path must be absolute, exist, be readable and point to a `SKILL.md` file or a folder with one; otherwise the create is refused with `invalid_arguments` and a message naming the path and why.
 
-The host copies nothing and adds no per-harness folders: it puts one short instruction at the start of the thread's first turn (the create's `prompt`, or the first `thread_send` when the create has no prompt), or the next one if no turn has ended `success` yet, telling the agent to read those files first and follow them (for a folder, its `SKILL.md` and the files it points to), with the paths listed. It works the same for every harness. The agent must be able to read those paths, so they must be on the agent's machine; over ACP, the host also serves reads of those paths outside the thread's folder.
+The host copies nothing and adds no per-harness folders: it puts one short instruction once, at the start of the first turn that reaches the agent (the create's `prompt`, or the first `thread_send` when the create has no prompt), telling the agent to read those files first and follow them (for a folder, its `SKILL.md` and the files it points to), with the paths listed. It works the same for every harness. The agent must be able to read those paths, so they must be on the agent's machine; over ACP, the host also serves reads of those paths outside the thread's folder.
 
 `thread_read` and `thread_list` show the thread's `skills` list and `handed_skills`, its count.
 

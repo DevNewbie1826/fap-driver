@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { loadSpecs } from "./specs.ts";
 import {
-  addTurn, appendEvent, now, readResult, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
+  addTurn, appendEvent, now, readThread, readTurn, runnerHolder, runnerLockPath, threadDir, tryLock, turnIds, withThreadLock,
   writeJson, writeThread, writeTurn, resultPath, type TurnRecord, type TurnResult, type Usage,
 } from "./state.ts";
 import { startAcp } from "./wire/acp.ts";
@@ -203,7 +203,8 @@ export async function runRunner(id: string): Promise<void> {
       }
       if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
       current.wire = wire;
-      const first = !turnIds(id).some(t => t !== turn.turn_id && readResult(id, t)?.status === "success");
+      const first = !readThread(id).skills_sent;
+      if (first && thread.skills?.length) writeThread({ ...readThread(id), skills_sent: true });
       outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, first, turn.message), log);
     } catch (error) {
       outcome = current.stop.signal.aborted ? { status: "interrupted" }

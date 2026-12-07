@@ -87,6 +87,7 @@ test("skills are named at the start of the first turn only, shown on the thread,
   const skillDir = join(root, "skill-dir");
   writeFileSync(skillFile, "# Demo skill");
   mkdirSync(skillDir);
+  writeFileSync(join(skillDir, "SKILL.md"), "# Dir skill");
   const skills = [skillFile, skillDir];
   const thread = await make({ harness: "fake", prompt: "hello", skills });
   const read = await fap.thread_read({ thread, wait_ms: 20000 });
@@ -112,8 +113,23 @@ test("skills are named at the start of the first turn only, shown on the thread,
     code: "invalid_arguments",
     details: { path: missing, reason: "not_found" },
   });
+  const noSkillDir = join(root, "no-skill-dir");
+  mkdirSync(noSkillDir);
+  writeFileSync(join(noSkillDir, "README.md"), "# Not a skill");
+  expect((await fap.thread_create({ harness: "fake", skills: [noSkillDir] })).error).toMatchObject({
+    code: "invalid_arguments",
+    details: { path: noSkillDir, reason: "no_skill_md" },
+  });
+  const notSkillFile = join(root, "README-skill.md");
+  writeFileSync(notSkillFile, "# x");
+  expect((await fap.thread_create({ harness: "fake", skills: [notSkillFile] })).error).toMatchObject({
+    code: "invalid_arguments",
+    details: { path: notSkillFile, reason: "not_skill_md" },
+  });
   if (process.getuid?.() !== 0) {
-    const locked = join(root, "locked.md");
+    const lockedDir = join(root, "locked-skill");
+    const locked = join(lockedDir, "SKILL.md");
+    mkdirSync(lockedDir);
     writeFileSync(locked, "# Locked");
     chmodSync(locked, 0o000);
     expect((await fap.thread_create({ harness: "fake", skills: [locked] })).error).toMatchObject({
@@ -127,7 +143,9 @@ test("skills are named at the start of the first turn only, shown on the thread,
 test("skills reach a thread created without a prompt, and the agent may read a handed skill outside the thread's folder", async () => {
   const cwd = join(root, "work-skills");
   mkdirSync(cwd);
-  const outsideSkill = join(root, "outside-skill.md");
+  const outsideDir = join(root, "outside-skill");
+  mkdirSync(outsideDir);
+  const outsideSkill = join(outsideDir, "SKILL.md");
   writeFileSync(outsideSkill, "# Outside skill");
   const thread = await make({ harness: "fake", cwd, skills: [outsideSkill] });
   await fap.thread_send({ thread, message: "hello" });
@@ -136,6 +154,17 @@ test("skills reach a thread created without a prompt, and the agent may read a h
   expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toBe("content:# Outside skill");
   await fap.thread_send({ thread, message: `read ${join(root, "note.txt")}` });
   expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toStartWith("error:");
+});
+
+test("the skill instruction is sent once, even when the turn that carried it failed", async () => {
+  const skillFile = join(root, "SKILL.md");
+  writeFileSync(skillFile, "# Demo skill");
+  const thread = await make({ harness: "fake", prompt: "refuse", skills: [skillFile] });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
+  await fap.thread_send({ thread, message: "again" });
+  const next = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(next.turn.response).toEndWith("said:again");
+  expect(next.turn.response).not.toContain("skill files");
 });
 
 test("with requests: wait a caller answers the request through request_answer", async () => {

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { control, socketPath } from "./runner.ts";
 import { binaryIdentity, loadSpecs, presetsOf, type Spec } from "./specs.ts";
 import {
@@ -254,6 +254,12 @@ async function threadCreate(params: Params): Promise<Result> {
       if (!existsSync(path)) return fail("invalid_arguments", `skills: ${path} does not exist.`, undefined, { path, reason: "not_found" });
       try { accessSync(path, constants.R_OK); }
       catch { return fail("invalid_arguments", `skills: ${path} is not readable.`, undefined, { path, reason: "not_readable" }); }
+      if (statSync(path).isDirectory()) {
+        try { accessSync(join(path, "SKILL.md"), constants.R_OK); }
+        catch { return fail("invalid_arguments", `skills: ${path} is a folder without a readable SKILL.md.`, undefined, { path, reason: "no_skill_md" }); }
+      } else if (basename(path) !== "SKILL.md") {
+        return fail("invalid_arguments", `skills: ${path} is not a SKILL.md file.`, undefined, { path, reason: "not_skill_md" });
+      }
     }
     const requests: RequestsSetting = params.requests ?? "preset";
     if (!(requests === "preset" || requests === "wait" || (typeof requests === "object" && Number.isInteger(requests.answer_ms) && requests.answer_ms >= 1 && requests.answer_ms <= 3600000 && Object.keys(requests).length === 1)))
