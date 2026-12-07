@@ -21,7 +21,7 @@ bun src/cli.ts call harnesses            # which agents this machine can run, an
 echo '{"harness":"opencode","prompt":"Reply with: pong"}' | bun src/cli.ts call thread_create -
 ```
 
-The create answers a receipt. Run its `watch_command`: it prints one line per event and exits after `idle`. Then read the turn:
+The create answers the thread and, under `prompt`, the turn's receipt. Run `prompt.watch_command`: it prints one line per event and exits after `idle`. Then read the turn:
 
 ```sh
 echo '{"thread":"opencode-1a2b3c4d","wait_ms":120000}' | bun src/cli.ts call thread_read -
@@ -51,7 +51,7 @@ await forAgentProtocol.thread_close({ thread: made.thread.thread })
   A fresh data folder holds none of OpenCode's saved logins. Configure the provider in OpenCode's config file, with its key from an environment variable, or run `opencode auth login` with the same `XDG_DATA_HOME`.
 - **agy**: Antigravity CLI 1.5 or newer, signed in once (`agy` interactively). A thread on an agent that isn't signed in ends its turn `error` with `error_kind: "auth_required"`.
 - **claude**: install the ACP adapter, `npm i -g @agentclientprotocol/claude-agent-acp`, with Claude Code signed in. Presets: `full-access` (mode `default`, the host answers every permission request), `accept-edits` (`acceptEdits`), `read-only` (`plan`).
-- **codex**: install the ACP adapter, `npm i -g @agentclientprotocol/codex-acp`, with Codex signed in. Preset: `full-access` (mode `agent-full-access`). The older `@zed-industries/codex-acp` offers no such mode, so its turns end `error` with `error_kind: "mode_not_found"`.
+- **codex**: install the ACP adapter, `npm i -g @agentclientprotocol/codex-acp`, with Codex signed in. Preset: `full-access` (mode `agent-full-access`). `reasoning` sets its `reasoning_effort` (`low` to `ultra`; a model may take fewer). The older `@zed-industries/codex-acp` offers no such mode, so its turns end `error` with `error_kind: "mode_not_found"`.
 - **aside**: run the host on the Mac where the Aside app is signed in, with `aside` on `PATH`. The converter starts `aside exec --json` per turn and continues the session with `aside session resume`. Interrupt maps to `aside session stop`, and a steer to `aside session steer` once the session id is known (from a resumed turn). Aside prints nothing until its final answer, so a turn shows only its final text. It offers the `full-access` preset only, the one the converter can enforce.
 - **your own agent**: put a spec file `<id>.json` in `~/.config/for-agent-protocol-driver/drivers/` (or the folder `FOR_AGENT_PROTOCOL_DRIVER_DRIVERS` names). A word in `command` starting with `./` or `../` is resolved against the spec's folder. A bridge on the For Agent Protocol wire can name the agent it drives and the presets it really enforces in this host's own block, `"x_for_agent_protocol_driver": { "binary": "aside", "presets": ["full-access"] }`: `harnesses` then finds that binary, not the bridge. [examples/echo.json](examples/echo.json) attaches the For Agent Protocol minimal echo agent:
 
