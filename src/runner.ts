@@ -16,6 +16,12 @@ import { presetAllows, WireError, type Outcome, type PermissionAnswer, type Perm
 export const socketPath = (id: string): string =>
   join(tmpdir(), `fapd-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
 
+export function skillsPrefixed(skills: string[] | undefined, turnId: string, message: string): string {
+  if (turnId !== "t0001" || !skills?.length) return message;
+  const list = skills.map(path => `- ${path}`).join("\n");
+  return `Before you start, read these skill files and follow them (for a folder, read its SKILL.md and the files it points to):\n${list}\n\n${message}`;
+}
+
 /** One JSON request to the thread's runner, one JSON reply. Null when no runner holds the thread;
  * `{ timed_out: true }` when one does but did not reply within `waitMs`, so it may still act on the request. */
 export async function control(id: string, request: Record<string, unknown>, waitMs = 15_000): Promise<Record<string, any> | null> {
@@ -197,7 +203,7 @@ export async function runRunner(id: string): Promise<void> {
       }
       if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
       current.wire = wire;
-      outcome = await wire.turn(turn.turn_id, turn.message, log);
+      outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, turn.turn_id, turn.message), log);
     } catch (error) {
       outcome = current.stop.signal.aborted ? { status: "interrupted" }
         : { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };

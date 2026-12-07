@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { connect } from "../src/sdk.ts";
@@ -79,6 +79,47 @@ test("reasoning reaches the agent's thought_level option, and a level the spec d
     code: "unsupported",
     details: { reason: "reasoning_unsupported", supported: ["low", "high"] },
   });
+});
+
+test("skills are named at the start of the first turn only, shown on the thread, and a bad path is refused", async () => {
+  const skillFile = join(root, "SKILL.md");
+  const skillDir = join(root, "skill-dir");
+  writeFileSync(skillFile, "# Demo skill");
+  mkdirSync(skillDir);
+  const skills = [skillFile, skillDir];
+  const thread = await make({ harness: "fake", prompt: "hello", skills });
+  const read = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(read.turn.status).toBe("success");
+  expect(read.turn.response).toContain(skillFile);
+  expect(read.turn.response).toContain(skillDir);
+  expect(read.turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nhello$/);
+  expect(read.thread.skills).toEqual(skills);
+  expect(read.thread.handed_skills).toBe(2);
+  const listed = (await fap.thread_list({})).threads.find((t: { thread: string }) => t.thread === thread);
+  expect(listed?.handed_skills).toBe(2);
+  await fap.thread_send({ thread, message: "again" });
+  const next = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(next.turn.response).toEndWith("said:again");
+  expect(next.turn.response).not.toContain("skill files");
+  expect((await fap.thread_create({ harness: "fake", skills: ["rel/SKILL.md"] })).error).toMatchObject({
+    code: "invalid_arguments",
+    details: { path: "rel/SKILL.md", reason: "not_absolute" },
+  });
+  const missing = join(root, "missing");
+  expect((await fap.thread_create({ harness: "fake", skills: [missing] })).error).toMatchObject({
+    code: "invalid_arguments",
+    details: { path: missing, reason: "not_found" },
+  });
+  if (process.getuid?.() !== 0) {
+    const locked = join(root, "locked.md");
+    writeFileSync(locked, "# Locked");
+    chmodSync(locked, 0o000);
+    expect((await fap.thread_create({ harness: "fake", skills: [locked] })).error).toMatchObject({
+      code: "invalid_arguments",
+      details: { path: locked, reason: "not_readable" },
+    });
+  }
+  expect((await fap.thread_create({ harness: "fake", skills: "x" })).error.code).toBe("invalid_arguments");
 });
 
 test("with requests: wait a caller answers the request through request_answer", async () => {

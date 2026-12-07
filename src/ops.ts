@@ -1,9 +1,9 @@
 // The call surface (spec: protocol/schema.mdx). Every op answers { kind: "ok", ... } or { kind: "error", error }.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { control, socketPath } from "./runner.ts";
 import { binaryIdentity, loadSpecs, presetsOf, type Spec } from "./specs.ts";
 import {
@@ -141,7 +141,7 @@ function view(t: ThreadRecord): Record<string, unknown> {
   return {
     thread: t.thread, name: t.name, harness: t.harness, surface: t.surface, status: threadStatus(t), cwd: t.cwd, model: t.model,
     ...(t.reasoning !== undefined && { reasoning: t.reasoning }), permission_preset: t.permission_preset,
-    ...(t.requests !== "preset" && { requests: t.requests }), handed_skills: 0, memory_dirs: [],
+    ...(t.requests !== "preset" && { requests: t.requests }), skills: t.skills ?? [], handed_skills: t.skills?.length ?? 0, memory_dirs: [],
     ...(t.session_id !== undefined && { session_id: t.session_id }),
     turns: turns.length, queued: turns.filter(id => readTurn(t.thread, id).status === "queued").length,
     ...(last && { last_turn: turnView(t.thread, last) }), created_at: t.created_at, updated_at: t.updated_at,
@@ -221,8 +221,8 @@ async function keyed(op: string, params: Params, run: () => Promise<Result>): Pr
   return answer;
 }
 
-const CREATE = ["harness", "prompt", "name", "cwd", "model", "idempotency_key", "surface", "reasoning", "permission_preset", "requests"];
-const CREATE_LEFT_OUT = ["content", "alias", "fork_from", "skills", "add_dirs", "extra_args", "handover", "memory", "parent", "origin",
+const CREATE = ["harness", "prompt", "name", "cwd", "model", "idempotency_key", "surface", "reasoning", "permission_preset", "requests", "skills"];
+const CREATE_LEFT_OUT = ["content", "alias", "fork_from", "add_dirs", "extra_args", "handover", "memory", "parent", "origin",
   "json_schema", "writes", "checks", "config", "session", "client", "mcp_servers", "system_prompt"];
 
 async function threadCreate(params: Params): Promise<Result> {
@@ -245,6 +245,16 @@ async function threadCreate(params: Params): Promise<Result> {
     if (!presets.includes(preset)) return fail("unsupported", `Harness ${spec.id} does not offer preset ${preset}.`, undefined, { supported: presets });
     const levels = row.capabilities.reasoning as string[];
     if (params.reasoning !== undefined && !levels.includes(params.reasoning)) return fail("unsupported", `Harness ${spec.id} does not take reasoning ${params.reasoning}.`, undefined, { reason: "reasoning_unsupported", supported: levels });
+    const rawSkills: unknown = params.skills;
+    if (rawSkills !== undefined && (!Array.isArray(rawSkills) || !rawSkills.every((p): p is string => typeof p === "string")))
+      return fail("invalid_arguments", "skills must be a list of absolute paths.");
+    const skills: string[] = rawSkills ?? [];
+    for (const path of skills) {
+      if (!isAbsolute(path)) return fail("invalid_arguments", `skills: ${path} is not an absolute path.`, undefined, { path, reason: "not_absolute" });
+      if (!existsSync(path)) return fail("invalid_arguments", `skills: ${path} does not exist.`, undefined, { path, reason: "not_found" });
+      try { accessSync(path, constants.R_OK); }
+      catch { return fail("invalid_arguments", `skills: ${path} is not readable.`, undefined, { path, reason: "not_readable" }); }
+    }
     const requests: RequestsSetting = params.requests ?? "preset";
     if (!(requests === "preset" || requests === "wait" || (typeof requests === "object" && Number.isInteger(requests.answer_ms) && requests.answer_ms >= 1 && requests.answer_ms <= 3600000 && Object.keys(requests).length === 1)))
       return fail("invalid_arguments", "requests must be preset, wait or { answer_ms } with answer_ms from 1 to 3600000.");
@@ -259,7 +269,7 @@ async function threadCreate(params: Params): Promise<Result> {
     const record: ThreadRecord = {
       thread: id, name, harness: spec.id, surface: row.surface, spec_path: spec.path, spec_hash: spec.hash, cwd: realpathSync(cwd), workspace: workspace(),
       model: params.model ?? spec.default_model ?? "default", ...(params.reasoning !== undefined && { reasoning: params.reasoning }),
-      permission_preset: preset, requests, archived: false, created_at: now(), updated_at: now(),
+      permission_preset: preset, requests, ...(skills.length > 0 && { skills }), archived: false, created_at: now(), updated_at: now(),
     };
     writeThread(record);
     if (params.prompt === undefined) return ok({ thread: view(record) });
