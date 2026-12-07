@@ -75,8 +75,13 @@ async function harnessRow(spec: Spec, refresh: boolean): Promise<Row> {
   return { spec, surface, available: true, capabilities: capabilities(spec, p.init), probe: p };
 }
 const V1_ONLY = "This host speaks ACP version 1 only: list 1 in the spec's acp.versions and create on surface acp-v1.";
-const nextAction = (reason: string): string =>
-  reason === "acp_v2_unsupported" ? V1_ONLY : "Install the agent, then harnesses({ refresh: true })";
+/** OpenCode's message when `opencode acp` can't open its local database (README.md, "Each agent"). */
+const OPENCODE_DB_ERROR = "Database is not empty and has no session table";
+const FRESH_DATA = "Leave the agent's database alone and give it a fresh data folder, the same on every call: export XDG_DATA_HOME=$(mktemp -d) and OPENCODE_DB=opencode.db, then harnesses({ refresh: true })";
+const nextAction = (row: Row): string =>
+  row.reason === "acp_v2_unsupported" ? V1_ONLY
+    : row.reason === "probe_failed" && row.probe.error?.includes(OPENCODE_DB_ERROR) ? FRESH_DATA
+    : "Install the agent, then harnesses({ refresh: true })";
 function capabilities(spec: Spec, init?: Record<string, any>): Record<string, unknown> {
   const acp = spec.wire === "acp";
   return {
@@ -90,7 +95,7 @@ function rowView(row: Row): Record<string, unknown> {
   const init = p.init;
   const surface = {
     id: row.surface, label: spec.label, available: row.available,
-    ...(row.reason && { reason: row.reason, next_action: nextAction(row.reason) }),
+    ...(row.reason && { reason: row.reason, next_action: nextAction(row) }),
     capabilities: row.capabilities, binary: spec.binary, version: p.version,
     ...(init && { acp: { version: init.protocolVersion ?? null, surface_version: "v1",
       ...(init.agentInfo && { agent: { name: init.agentInfo.name, version: init.agentInfo.version } }),
@@ -238,7 +243,7 @@ async function threadCreate(params: Params): Promise<Result> {
     const row = await harnessRow(spec, false);
     if (params.surface === "acp-v2" || row.reason === "acp_v2_unsupported")
       return fail("unsupported", `Harness ${spec.id} has no usable surface acp-v2.`, V1_ONLY, { reason: "acp_v2_unsupported", supported: row.available ? [row.surface] : [] });
-    if (!row.available) return fail("harness_unavailable", `Harness ${spec.id} is not available: ${row.reason}.`, nextAction(row.reason!), { reason: row.reason });
+    if (!row.available) return fail("harness_unavailable", `Harness ${spec.id} is not available: ${row.reason}.`, nextAction(row), { reason: row.reason });
     if (params.surface !== undefined && params.surface !== row.surface) return fail("unsupported", `Harness ${spec.id} has no surface ${params.surface}.`, undefined, { supported: [row.surface] });
     const presets = row.capabilities.presets as Preset[];
     const preset: Preset = params.permission_preset ?? (presets.includes("full-access") ? "full-access" : presets[0]!);
