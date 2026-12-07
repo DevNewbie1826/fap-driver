@@ -120,6 +120,12 @@ test("skills are named at the start of the first turn only, shown on the thread,
     code: "invalid_arguments",
     details: { path: noSkillDir, reason: "no_skill_md" },
   });
+  const dirNamedSkill = join(root, "dir-named-skill");
+  mkdirSync(join(dirNamedSkill, "SKILL.md"), { recursive: true });
+  expect((await fap.thread_create({ harness: "fake", skills: [dirNamedSkill] })).error).toMatchObject({
+    code: "invalid_arguments",
+    details: { path: dirNamedSkill, reason: "no_skill_md" },
+  });
   const notSkillFile = join(root, "README-skill.md");
   writeFileSync(notSkillFile, "# x");
   expect((await fap.thread_create({ harness: "fake", skills: [notSkillFile] })).error).toMatchObject({
@@ -165,6 +171,17 @@ test("the skill instruction is sent once, even when the turn that carried it fai
   const next = await fap.thread_read({ thread, wait_ms: 20000 });
   expect(next.turn.response).toEndWith("said:again");
   expect(next.turn.response).not.toContain("skill files");
+});
+
+test("a turn the agent never answered does not use up the skill instruction", async () => {
+  const skillFile = join(root, "SKILL.md");
+  writeFileSync(skillFile, "# Demo skill");
+  const thread = await make({ harness: "fake", prompt: "die", skills: [skillFile] });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
+  await fap.thread_send({ thread, message: "again" });
+  const next = await fap.thread_read({ thread, wait_ms: 20000 });
+  expect(next.turn.status).toBe("success");
+  expect(next.turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nagain$/);
 });
 
 test("with requests: wait a caller answers the request through request_answer", async () => {

@@ -61,6 +61,7 @@ class TurnLog implements TurnSink {
   private buffer = "";
   response = "";
   failures = 0;
+  reached = false;
   usageTotals?: Usage;
   cost?: number;
   private readonly names = new Map<string, string>();
@@ -71,6 +72,7 @@ class TurnLog implements TurnSink {
   text(chunk: string): void { this.buffer += chunk; this.response += chunk; }
   thinking(text: string): void { this.event("thinking", { text }); }
   notice(text: string): void { this.event("notice", { text }); }
+  delivered(): void { this.reached = true; }
   toolStart(id: string, name: string, input: unknown): void {
     this.flush();
     this.names.set(id, name);
@@ -190,6 +192,7 @@ export async function runRunner(id: string): Promise<void> {
     const started = Date.now();
     appendEvent(id, { turn_id: turn.turn_id, kind: "turn_started", model: thread.model });
     const log = new TurnLog(id, turn.turn_id, pending);
+    const first = !readThread(id).skills_sent;
     let outcome: Outcome;
     current = { turnId: turn.turn_id, stop: new AbortController() };
     try {
@@ -203,13 +206,12 @@ export async function runRunner(id: string): Promise<void> {
       }
       if (current.stop.signal.aborted) throw new WireError("interrupted", "interrupted");
       current.wire = wire;
-      const first = !readThread(id).skills_sent;
-      if (first && thread.skills?.length) writeThread({ ...readThread(id), skills_sent: true });
       outcome = await wire.turn(turn.turn_id, skillsPrefixed(thread.skills, first, turn.message), log);
     } catch (error) {
       outcome = current.stop.signal.aborted ? { status: "interrupted" }
         : { status: "error", error: (error as Error).message, ...(error instanceof WireError && { error_kind: error.kind, next_action: error.next_action }) };
     }
+    if (first && thread.skills?.length && log.reached) writeThread({ ...readThread(id), skills_sent: true });
     current = undefined;
     cancelPending();
     log.flush();

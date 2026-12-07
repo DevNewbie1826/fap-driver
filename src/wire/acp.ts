@@ -8,6 +8,8 @@ import { presetAllows, WireError, type ApprovalKind, type Outcome, type TurnSink
 
 type Json = Record<string, any>;
 class RpcError extends Error { constructor(readonly code: number, message: string) { super(message); } }
+/** The host's own code for a request the agent never answered because its process exited. */
+const AGENT_EXITED = -32099;
 
 /** JSON-RPC 2.0 over the agent's stdin and stdout, one object per line. */
 class Rpc {
@@ -21,12 +23,12 @@ class Rpc {
     private readonly onNotify: (method: string, params: Json) => void) {
     this.proc = spawnLines(argv, cwd, env, line => this.line(line), (code, stderr) => {
       this.closed = `the agent exited with code ${code}${stderr ? `: ${stderr}` : ""}`;
-      for (const p of this.pending.values()) p.reject(new RpcError(-32099, this.closed));
+      for (const p of this.pending.values()) p.reject(new RpcError(AGENT_EXITED, this.closed));
       this.pending.clear();
     });
   }
   request(method: string, params: Json): Promise<any> {
-    if (this.closed) return Promise.reject(new RpcError(-32099, this.closed));
+    if (this.closed) return Promise.reject(new RpcError(AGENT_EXITED, this.closed));
     const id = ++this.nextId;
     const reply = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.send({ jsonrpc: "2.0", id, method, params });
@@ -245,14 +247,18 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
       started.clear();
       try {
         const reply: Json = await rpc.request("session/prompt", { sessionId, prompt: [{ type: "text", text: message }] });
+        turnSink.delivered();
         const stop = String(reply?.stopReason ?? "");
         const u = reply?.usage;
         if (u) turnSink.usage({ input_tokens: u.inputTokens ?? 0, output_tokens: u.outputTokens ?? 0, thinking_tokens: u.thoughtTokens ?? 0, cache_read_tokens: u.cachedReadTokens ?? 0 });
         const status = mapStop[stop] ?? "error";
         return { status, harness_status: stop, ...(status === "error" && { error: `the agent stopped with ${stop || "no stop reason"}` }) };
       } catch (error) {
-        if (error instanceof RpcError && error.code === -32000)
-          return { status: "error", error: `The agent needs a sign-in: ${error.message}`, error_kind: "auth_required", next_action: "Sign the agent in on this machine with its own login command, then send again." };
+        if (error instanceof RpcError && error.code !== AGENT_EXITED) {
+          turnSink.delivered();
+          if (error.code === -32000)
+            return { status: "error", error: `The agent needs a sign-in: ${error.message}`, error_kind: "auth_required", next_action: "Sign the agent in on this machine with its own login command, then send again." };
+        }
         return { status: "error", error: (error as Error).message };
       } finally { sink = undefined; }
     },

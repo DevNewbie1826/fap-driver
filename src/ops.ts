@@ -200,6 +200,7 @@ function resolveThread(selector: unknown, allScope: unknown): ThreadRecord | Res
   if (allScope !== true && t.workspace !== workspace()) return fail("scope_denied", `Thread ${t.thread} belongs to workspace ${t.workspace}.`, "Pass all_scope: true.");
   return t;
 }
+const readable = (path: string): boolean => { try { accessSync(path, constants.R_OK); return true; } catch { return false; } };
 const isResult = (v: unknown): v is Result => typeof v === "object" && v !== null && "kind" in v;
 
 /** A repeat with the same key and arguments answers the first call (spec: receipts.mdx, Idempotency). */
@@ -252,11 +253,10 @@ async function threadCreate(params: Params): Promise<Result> {
     for (const path of skills) {
       if (!isAbsolute(path)) return fail("invalid_arguments", `skills: ${path} is not an absolute path.`, undefined, { path, reason: "not_absolute" });
       if (!existsSync(path)) return fail("invalid_arguments", `skills: ${path} does not exist.`, undefined, { path, reason: "not_found" });
-      try { accessSync(path, constants.R_OK); }
-      catch { return fail("invalid_arguments", `skills: ${path} is not readable.`, undefined, { path, reason: "not_readable" }); }
+      if (!readable(path)) return fail("invalid_arguments", `skills: ${path} is not readable.`, undefined, { path, reason: "not_readable" });
       if (statSync(path).isDirectory()) {
-        try { accessSync(join(path, "SKILL.md"), constants.R_OK); }
-        catch { return fail("invalid_arguments", `skills: ${path} is a folder without a readable SKILL.md.`, undefined, { path, reason: "no_skill_md" }); }
+        const skillMd = join(path, "SKILL.md");
+        if (!existsSync(skillMd) || !statSync(skillMd).isFile() || !readable(skillMd)) return fail("invalid_arguments", `skills: ${path} is a folder without a readable SKILL.md.`, undefined, { path, reason: "no_skill_md" });
       } else if (basename(path) !== "SKILL.md") {
         return fail("invalid_arguments", `skills: ${path} is not a SKILL.md file.`, undefined, { path, reason: "not_skill_md" });
       }

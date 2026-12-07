@@ -42,6 +42,7 @@ async function prompt(id: number, p: Json) {
   if (text === "mode") { say(sid, `mode:${mode}`); return send({ id, result: { stopReason: "end_turn" } }); }
   if (text === "thought") { say(sid, `thought:${config.get("thought") ?? "none"}`); return send({ id, result: { stopReason: "end_turn" } }); }
   if (text === "refuse" || text.endsWith("\n\nrefuse")) return send({ id, result: { stopReason: "refusal" } });
+  if (text === "die" || text.endsWith("\n\ndie")) process.exit(1);
   say(sid, `session:${sid} said:${text}`);
   send({ id, result: { stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 3, totalTokens: 10 } } });
 }
