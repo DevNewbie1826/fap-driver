@@ -10,6 +10,7 @@ type Json = Record<string, any>;
 class RpcError extends Error { constructor(readonly code: number, message: string) { super(message); } }
 /** The host's own code for a request the agent never answered because its process exited. */
 const AGENT_EXITED = -32099;
+const ANSWER_UPDATES = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"]);
 
 /** JSON-RPC 2.0 over the agent's stdin and stdout, one object per line. */
 class Rpc {
@@ -134,7 +135,7 @@ export async function startAcp(spec: Spec, ctx: WireContext, interrupted: AbortS
   const onUpdate = (params: Json): void => {
     const u = params.update ?? {};
     if (loading || !sink) return;
-    sink.delivered();
+    if (ANSWER_UPDATES.has(u.sessionUpdate)) sink.delivered();
     switch (u.sessionUpdate) {
       case "agent_message_chunk": if (u.content?.type === "text") sink.text(u.content.text); return;
       case "agent_thought_chunk": if (u.content?.type === "text") sink.thinking(u.content.text); return;

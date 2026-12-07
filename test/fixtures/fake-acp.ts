@@ -44,6 +44,10 @@ async function prompt(id: number, p: Json) {
   if (text === "refuse" || text.endsWith("\n\nrefuse")) return send({ id, result: { stopReason: "refusal" } });
   if (text === "die" || text.endsWith("\n\ndie")) process.exit(1);
   if (text.endsWith("\n\nstream-die")) { say(sid, "partial"); process.exit(1); }
+  if (text.endsWith("\n\nmeta-die")) {
+    send({ method: "session/update", params: { sessionId: sid, update: { sessionUpdate: "available_commands_update", availableCommands: [] } } });
+    process.exit(1);
+  }
   say(sid, `session:${sid} said:${text}`);
   send({ id, result: { stopReason: "end_turn", usage: { inputTokens: 7, outputTokens: 3, totalTokens: 10 } } });
 }

@@ -184,6 +184,15 @@ test("a turn the agent never answered does not use up the skill instruction", as
   expect(next.turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nagain$/);
 });
 
+test("an update that is not part of an answer does not use up the skill instruction", async () => {
+  const skillFile = join(root, "SKILL.md");
+  writeFileSync(skillFile, "# Demo skill");
+  const thread = await make({ harness: "fake", prompt: "meta-die", skills: [skillFile] });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.status).toBe("error");
+  await fap.thread_send({ thread, message: "again" });
+  expect((await fap.thread_read({ thread, wait_ms: 20000 })).turn.response).toMatch(/said:Before you start, read these skill files[\s\S]*\n\nagain$/);
+});
+
 test("a turn the agent began answering uses up the skill instruction, even if the agent then exits", async () => {
   const skillFile = join(root, "SKILL.md");
   writeFileSync(skillFile, "# Demo skill");
