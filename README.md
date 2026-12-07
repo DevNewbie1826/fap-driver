@@ -1,6 +1,6 @@
 # for-agent-protocol-driver
 
-A thin [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) host with one universal ACP driver. A caller creates a thread on an agent, sends it messages, waits on a receipt and reads the answer. The same calls work for every agent below. Four of them attach through ACP with one spec file each and no per-agent code. Aside, which has no ACP, goes through one small converter that speaks the For Agent Protocol wire.
+A thin For Agent Protocol host with one universal ACP driver. A caller creates a thread on an agent, sends it messages, waits on a receipt and reads the answer. The same calls work for every agent below. Four of them attach through ACP with one spec file each and no per-agent code. Aside, which has no ACP, goes through one small converter that speaks the For Agent Protocol wire.
 
 | Agent | Spec | Launches | Wire |
 |---|---|---|---|
@@ -65,7 +65,7 @@ FOR_AGENT_PROTOCOL_DRIVER_DRIVERS=$PWD/examples bun src/cli.ts call thread_creat
 
 ## What it implements
 
-The core every For Agent Protocol host must offer ([schema.mdx, What a host must offer](https://github.com/sisyphuslabs/f%61p/blob/main/docs/protocol/schema.mdx)):
+The core every For Agent Protocol host must offer (the specification's `docs/protocol/schema.mdx`, "What a host must offer"):
 
 - `harnesses`, `thread_create`, `thread_send`, `thread_read`, `thread_list`, `thread_interrupt`, `thread_close`, and `request_answer`, which the ACP wire needs. Every call answers `{ kind: "ok", ... }` or `{ kind: "error", error: { code, message, next_action?, details? } }`.
 - Receipts with `result_path`, `events_path` and `watch_command`, and idempotency keys on create and send.
@@ -102,4 +102,4 @@ The tests drive the host through the SDK against a stand-in ACP agent ([test/fix
 
 ## License
 
-Parts are adapted from [ovis](https://github.com/ovis-sh/ovis) (MIT) and the [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) examples (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Parts are adapted from [ovis](https://github.com/ovis-sh/ovis) (MIT) and the For Agent Protocol examples by Sisyphus Labs (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
