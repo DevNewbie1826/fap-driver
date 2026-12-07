@@ -2,7 +2,7 @@
 
 ## ovis (https://github.com/ovis-sh/ovis @ 321f6e6)
 
-`src/wire/fap.ts` (FapConversation) is adapted from `server/agent-tools/drivers/fap-conversation.ts` and `fap-process.ts`.
+`src/wire/for-agent-protocol.ts` (ForAgentProtocolConversation) is adapted from the conversation and process drivers in `server/agent-tools/drivers/`.
 The launch commands, arguments, environment and modes in `agents/claude.json`, `codex.json`, `opencode.json` and `agy.json`
 are taken from `shared/agents/*.json`.
 
@@ -30,7 +30,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## FAP (https://github.com/sisyphuslabs/fap @ b10d97e)
+## For Agent Protocol (https://github.com/sisyphuslabs/f%61p @ b10d97e)
 
 `examples/echo.ts` is the minimal agent of `docs/examples/minimal-agent.mdx`.
 

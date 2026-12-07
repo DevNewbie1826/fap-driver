@@ -4,9 +4,9 @@ import { call } from "./ops.ts";
 import { runRunner } from "./runner.ts";
 
 const USAGE = `usage:
-  fap-driver call <op> [params-json | -]  params as an argument, or "-" to read them from stdin; none means {}
-  fap-driver watch <thread> [--from <turn>] one line per event, exits after idle
-  fap-driver events <thread> [--from-turn <turn>] [--from-seq <n>] [--replay] [--until-idle]`;
+  for-agent-protocol-driver call <op> [params-json | -]  params as an argument, or "-" to read them from stdin; none means {}
+  for-agent-protocol-driver watch <thread> [--from <turn>] one line per event, exits after idle
+  for-agent-protocol-driver events <thread> [--from-turn <turn>] [--from-seq <n>] [--replay] [--until-idle]`;
 
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (name: string): string | undefined => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined; };

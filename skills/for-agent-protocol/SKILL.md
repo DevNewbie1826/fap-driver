@@ -1,26 +1,26 @@
 ---
-name: fap
-description: Hand work to a coding agent (Claude Code, Codex, OpenCode, Antigravity agy, Aside) in the background through the fap-driver FAP host, then wait for and read its answer. Use when asked to delegate a task to another agent, run an agent in the background, "ask agy/codex/claude/opencode/aside to ...", start/steer/interrupt/close an agent thread, or check which agents this machine can run.
+name: for-agent-protocol
+description: Hand work to a coding agent (Claude Code, Codex, OpenCode, Antigravity agy, Aside) in the background through the for-agent-protocol-driver For Agent Protocol host, then wait for and read its answer. Use when asked to delegate a task to another agent, run an agent in the background, "ask agy/codex/claude/opencode/aside to ...", start/steer/interrupt/close an agent thread, or check which agents this machine can run.
 ---
 
-# fap: run coding agents through the fap-driver host
+# for-agent-protocol: run coding agents through the for-agent-protocol-driver host
 
-fap-driver is a small [FAP](https://github.com/sisyphuslabs/fap) host. You create a **thread** on an agent (a **harness**), send it messages, and wait on a **receipt** until the turn ends. Then you read the answer. The calls are the same for every agent.
+for-agent-protocol-driver is a small [For Agent Protocol](https://github.com/sisyphuslabs/f%61p) host. You create a **thread** on an agent (a **harness**), send it messages, and wait on a **receipt** until the turn ends. Then you read the answer. The calls are the same for every agent.
 
 ## Setup
 
 - Install [Bun](https://bun.sh) 1.4 or newer. Nothing else is needed.
-- `FAP` below is the root of the fap-driver repository, two folders above this file:
+- `FOR_AGENT_PROTOCOL` below is the root of the for-agent-protocol-driver repository, two folders above this file:
 
 ```sh
-FAP=/path/to/fap-driver
-bun "$FAP/src/cli.ts" call harnesses
+FOR_AGENT_PROTOCOL=/path/to/for-agent-protocol-driver
+bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call harnesses
 ```
 
 - Every call prints one JSON answer. The exit code is `0` when it answers `{"kind":"ok",...}` and `1` when it answers `{"kind":"error","error":{"code","message","next_action?","details?"}}`.
-- Pass parameters as one JSON object: as the argument after the op (`call thread_read '{"thread":"summary"}'`), or on stdin with `-` as that argument (`echo '{...}' | bun "$FAP/src/cli.ts" call thread_read -`). With no argument the call takes `{}` and never reads stdin.
-- Run every call **from the same folder**. A thread belongs to the folder (workspace) it was created in. From another folder a call answers `scope_denied` unless you pass `"all_scope": true`. Set `FAP_DRIVER_WORKSPACE=<folder>` to pin the workspace.
-- Thread state lives in `~/.local/state/fap-driver` unless `FAP_DRIVER_STATE=<folder>` names another. That covers threads, events, results and cached agent probes. Set it for every call of a job (`export FAP_DRIVER_STATE=...`): a call without it looks in the default folder and won't find the threads.
+- Pass parameters as one JSON object: as the argument after the op (`call thread_read '{"thread":"summary"}'`), or on stdin with `-` as that argument (`echo '{...}' | bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_read -`). With no argument the call takes `{}` and never reads stdin.
+- Run every call **from the same folder**. A thread belongs to the folder (workspace) it was created in. From another folder a call answers `scope_denied` unless you pass `"all_scope": true`. Set `FOR_AGENT_PROTOCOL_DRIVER_WORKSPACE=<folder>` to pin the workspace.
+- Thread state lives in `~/.local/state/for-agent-protocol-driver` unless `FOR_AGENT_PROTOCOL_DRIVER_STATE=<folder>` names another. That covers threads, events, results and cached agent probes. Set it for every call of a job (`export FOR_AGENT_PROTOCOL_DRIVER_STATE=...`): a call without it looks in the default folder and won't find the threads.
 
 ## Choose a harness
 
@@ -33,7 +33,7 @@ OpenCode with `probe_error` "Database is not empty and has no session table": it
 ```sh
 export XDG_DATA_HOME=$(mktemp -d)
 export OPENCODE_DB=opencode.db   # a relative name lands in the fresh folder, past any OPENCODE_DB override, a .env one included
-bun "$FAP/src/cli.ts" call harnesses '{"refresh":true}'   # opencode now reads "available": true
+bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call harnesses '{"refresh":true}'   # opencode now reads "available": true
 ```
 
 A fresh data folder holds none of OpenCode's saved logins. Configure the provider in OpenCode's config file, with its key from an environment variable, or run `opencode auth login` with the same `XDG_DATA_HOME`.
@@ -74,7 +74,7 @@ Run `harnesses` and read each row's `capabilities` (`presets`, `reasoning`, `mod
 
 ```sh
 echo '{"harness":"agy","name":"summary","model":"<a model the agent lists>","reasoning":"low","prompt":"Summarize README.md."}' |
-  bun "$FAP/src/cli.ts" call thread_create -
+  bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_create -
 ```
 
 ## Hand skills to the agent
@@ -87,7 +87,7 @@ The host copies nothing and adds no per-harness folders: it puts one short instr
 
 ```sh
 echo '{"harness":"agy","name":"review","skills":["/abs/path/to/SKILL.md","/abs/path/to/skill-folder"],"prompt":"Review the diff."}' |
-  bun "$FAP/src/cli.ts" call thread_create -
+  bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_create -
 ```
 
 ## Hand a job to an agent and read the result
@@ -95,14 +95,14 @@ echo '{"harness":"agy","name":"review","skills":["/abs/path/to/SKILL.md","/abs/p
 ```sh
 # 1. Create a thread with the first prompt. The answer's "prompt" is the turn's receipt.
 echo '{"harness":"agy","name":"summary","prompt":"Summarize README.md in three bullet points."}' |
-  bun "$FAP/src/cli.ts" call thread_create -
+  bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_create -
 
 # 2. Wait for the turn to end: run the receipt's watch_command (prompt.watch_command).
 #    It prints one line per event and exits after "idle". Run it in the background if you have other work.
 #    Lines: turn_started, tool, assistant, request, turn_ended <turn> <status> <answer or error>, idle
 
 # 3. Read the answer.
-echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_read -
+echo '{"thread":"summary"}' | bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_read -
 ```
 
 Instead of step 2, you can block in one call: `{"thread":"summary","wait_ms":600000}` waits up to 10 minutes for the turns to end, then reads. The answer's `wait.ended` says whether they did.
@@ -115,13 +115,13 @@ In the read:
 To follow up, send another message. It answers a new receipt; wait on it the same way before you read or close. On an agent with `resume: true` the next turn continues the same conversation, even after the agent process has stopped.
 
 ```sh
-echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FAP/src/cli.ts" call thread_send -
+echo '{"thread":"summary","message":"Now list the open questions."}' | bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_send -
 ```
 
 When you are done, close the thread. Check `closed` in the answer, not only the exit code. While a turn is still running, a plain close answers `"closed": false, "reason": "turn_running"`. Then wait for the turn first, pass `"graceful": true` to let it finish, or pass `"force": true` to stop it.
 
 ```sh
-echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close -
+echo '{"thread":"summary"}' | bun "$FOR_AGENT_PROTOCOL/src/cli.ts" call thread_close -
 ```
 
 ## The calls
@@ -150,7 +150,7 @@ echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close -
 - `watch_command`
 - `address`
 
-Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. It is a shell command that starts with an environment assignment (`FAP_DRIVER_STATE='...' bun ...`). Run it through a shell: `sh -c "$watch_command"`, and for a time limit `timeout 600 sh -c "$watch_command"`. Passed straight to `timeout` or `exec`, it exits 127. Or skip it and block with `thread_read` and `wait_ms`. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
+Wait on `watch_command`, not on a sleep loop: it still prints the turn when armed after the turn ended. It is a shell command that starts with an environment assignment (`FOR_AGENT_PROTOCOL_DRIVER_STATE='...' bun ...`). Run it through a shell: `sh -c "$watch_command"`, and for a time limit `timeout 600 sh -c "$watch_command"`. Passed straight to `timeout` or `exec`, it exits 127. Or skip it and block with `thread_read` and `wait_ms`. A queued turn dropped before it started (by a forced close) never runs, so its watch prints only `idle`. Read its `result_path`, or `thread_read`, which says `canceled`.
 
 A steer that is still unsettled after 10 s answers `{"delivery":"steer","status":"pending","receipt_path":...}`. The file at `receipt_path` later says where it went. Do not resend it.
 

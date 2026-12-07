@@ -1,11 +1,11 @@
 {
-  "fap": 1,
+  "for-agent-protocol": 1,
   "id": "aside",
   "label": "Aside (browser agent)",
-  "wire": "fap",
-  "command": ["bun", "./aside-fap.ts"],
+  "wire": "for-agent-protocol",
+  "command": ["bun", "./aside-for-agent-protocol.ts"],
   "steer": true,
   "resume": true,
   "usage": "none",
-  "x_fap_driver": { "binary": "aside", "presets": ["full-access"] }
+  "x_for_agent_protocol_driver": { "binary": "aside", "presets": ["full-access"] }
 }

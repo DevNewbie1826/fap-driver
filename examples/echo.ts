@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-// A complete FAP agent: frames in on stdin, frames out on stdout, logs on stderr.
+// A complete For Agent Protocol agent: frames in on stdin, frames out on stdout, logs on stderr.
 const emit = (frame: object): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`)
 }
 
 // Resume the conversation the previous process named, or start a new one.
-const session = process.env["FAP_SESSION"] ?? crypto.randomUUID()
+const session = process.env["FOR_AGENT_PROTOCOL_SESSION"] ?? crypto.randomUUID()
 
 type Turn = { readonly steers: string[]; readonly stop: () => void; aborted: boolean }
 let active: Turn | undefined

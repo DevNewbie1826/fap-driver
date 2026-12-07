@@ -1,5 +1,5 @@
 {
-  "fap": 1,
+  "for-agent-protocol": 1,
   "id": "agy",
   "label": "Antigravity CLI",
   "wire": "acp",

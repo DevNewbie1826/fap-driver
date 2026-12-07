@@ -10,11 +10,11 @@ import {
   writeJson, writeThread, writeTurn, resultPath, type TurnRecord, type TurnResult, type Usage,
 } from "./state.ts";
 import { startAcp } from "./wire/acp.ts";
-import { startFap } from "./wire/fap.ts";
+import { startForAgentProtocol } from "./wire/for-agent-protocol.ts";
 import { presetAllows, WireError, type Outcome, type PermissionAnswer, type PermissionAsk, type PermissionOption, type TurnSink, type Wire } from "./wire/wire.ts";
 
 export const socketPath = (id: string): string =>
-  join(tmpdir(), `fapd-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
+  join(tmpdir(), `for-agent-protocol-driver-${createHash("sha256").update(threadDir(id)).digest("hex").slice(0, 16)}.sock`);
 
 export function skillsPrefixed(skills: string[] | undefined, first: boolean, message: string): string {
   if (!first || !skills?.length) return message;
@@ -200,7 +200,7 @@ export async function runRunner(id: string): Promise<void> {
       if (!spec || spec.hash !== thread.spec_hash) throw new WireError(`The spec file of harness ${thread.harness} changed or vanished since the thread was created.`, "driver_changed");
       if (!wire) {
         const ctx = { thread: id, cwd: thread.cwd, model: thread.model, preset: thread.permission_preset, reasoning: thread.reasoning, skills: thread.skills, session_id: thread.session_id, session_file: thread.session_file };
-        wire = await (spec.wire === "acp" ? startAcp : startFap)(spec, ctx, current.stop.signal);
+        wire = await (spec.wire === "acp" ? startAcp : startForAgentProtocol)(spec, ctx, current.stop.signal);
         if (wire.notice) log.notice(wire.notice);
         if (wire.session) log.session(wire.session);
       }

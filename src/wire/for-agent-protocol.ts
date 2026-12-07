@@ -1,5 +1,5 @@
-// FapConversation is adapted from ovis (https://github.com/ovis-sh/ovis, server/agent-tools/drivers/fap-conversation.ts
-// and fap-process.ts @ 321f6e6), MIT License, Copyright (c) 2026 devswha. See THIRD_PARTY_NOTICES.md.
+// ForAgentProtocolConversation is adapted from ovis (https://github.com/ovis-sh/ovis, the conversation and process
+// drivers in server/agent-tools/drivers/ @ 321f6e6), MIT License, Copyright (c) 2026 devswha. See THIRD_PARTY_NOTICES.md.
 import type { Spec } from "../specs.ts";
 import { launchEnv, spawnLines } from "../launch.ts";
 import type { Outcome, Steering, TurnSink, Wire, WireContext } from "./wire.ts";
@@ -14,7 +14,7 @@ interface PendingTurn {
 }
 
 /** One line channel to one agent process. The unnumbered output belongs to the oldest accepted turn. */
-export class FapConversation {
+export class ForAgentProtocolConversation {
   private seq = 0;
   private readonly greeting = Promise.withResolvers<string | null>();
   readonly ready = this.greeting.promise;
@@ -22,7 +22,7 @@ export class FapConversation {
   private closedReason?: string;
   private readonly turns: PendingTurn[] = [];
   private readonly steers = new Map<string, (status: Steering) => void>();
-  constructor(private readonly write: (line: string) => void) { this.send({ type: "hello", id: "h1", fap: 1 }); }
+  constructor(private readonly write: (line: string) => void) { this.send({ type: "hello", id: "h1", "for-agent-protocol": 1 }); }
 
   private send(frame: object): void {
     try { this.write(`${JSON.stringify(frame)}\n`); }
@@ -105,17 +105,17 @@ export class FapConversation {
   }
 }
 
-export async function startFap(spec: Spec, ctx: WireContext, interrupted: AbortSignal): Promise<Wire> {
+export async function startForAgentProtocol(spec: Spec, ctx: WireContext, interrupted: AbortSignal): Promise<Wire> {
   const env = launchEnv(spec, {
-    FAP_VERSION: "1", FAP_THREAD: ctx.thread, FAP_MODEL: ctx.model, FAP_PRESET: ctx.preset,
-    ...(ctx.reasoning !== undefined && { FAP_REASONING: ctx.reasoning }),
-    ...(ctx.session_id !== undefined && { FAP_SESSION: ctx.session_id }),
-    ...(ctx.session_file !== undefined && { FAP_SESSION_FILE: ctx.session_file }),
+    FOR_AGENT_PROTOCOL_VERSION: "1", FOR_AGENT_PROTOCOL_THREAD: ctx.thread, FOR_AGENT_PROTOCOL_MODEL: ctx.model, FOR_AGENT_PROTOCOL_PRESET: ctx.preset,
+    ...(ctx.reasoning !== undefined && { FOR_AGENT_PROTOCOL_REASONING: ctx.reasoning }),
+    ...(ctx.session_id !== undefined && { FOR_AGENT_PROTOCOL_SESSION: ctx.session_id }),
+    ...(ctx.session_file !== undefined && { FOR_AGENT_PROTOCOL_SESSION_FILE: ctx.session_file }),
   });
-  let conversation!: FapConversation;
+  let conversation!: ForAgentProtocolConversation;
   const proc = spawnLines(spec.argv, ctx.cwd, env, line => conversation.line(line),
     (code, stderr) => conversation.exit(`the harness exited with code ${code} before the turn settled${stderr ? `: ${stderr}` : ""}`));
-  conversation = new FapConversation(line => proc.write(line));
+  conversation = new ForAgentProtocolConversation(line => proc.write(line));
   const stopped = new Promise<string>(resolve => interrupted.addEventListener("abort", () => resolve("interrupted"), { once: true }));
   const failed = await Promise.race([conversation.ready, stopped, Bun.sleep(30_000).then(() => "The agent did not answer hello within 30 s.")]);
   if (failed !== null) { await proc.stop(); throw new Error(failed); }

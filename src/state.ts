@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 // Absolute, so every path the host hands out (receipts, result files) means the same file to every process.
-export const stateDir = (): string => resolve(process.env.FAP_DRIVER_STATE ?? join(homedir(), ".local", "state", "fap-driver"));
+export const stateDir = (): string => resolve(process.env.FOR_AGENT_PROTOCOL_DRIVER_STATE ?? join(homedir(), ".local", "state", "for-agent-protocol-driver"));
 export const threadsDir = (): string => join(stateDir(), "threads");
 export const threadDir = (id: string): string => join(threadsDir(), id);
 export const eventsPath = (id: string): string => join(threadDir(id), "events.ndjson");

@@ -1,1 +1,1 @@
-{"fap":1,"id":"fake","label":"Fake ACP","wire":"acp","command":["bun","../fake-acp.ts"],"acp":{"presets":{"full-access":{},"read-only":{"mode":"plan"}},"reasoning":["low","high"]}}
+{"for-agent-protocol":1,"id":"fake","label":"Fake ACP","wire":"acp","command":["bun","../fake-acp.ts"],"acp":{"presets":{"full-access":{},"read-only":{"mode":"plan"}},"reasoning":["low","high"]}}
