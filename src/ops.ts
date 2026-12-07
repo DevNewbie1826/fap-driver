@@ -77,7 +77,7 @@ async function harnessRow(spec: Spec, refresh: boolean): Promise<Row> {
 const V1_ONLY = "This host speaks ACP version 1 only: list 1 in the spec's acp.versions and create on surface acp-v1.";
 /** OpenCode's message when `opencode acp` can't open its local database (README.md, "Each agent"). */
 const OPENCODE_DB_ERROR = "Database is not empty and has no session table";
-const FRESH_DATA = "Leave the agent's database alone and give it a fresh data folder, the same on every call: export XDG_DATA_HOME=$(mktemp -d) and OPENCODE_DB=opencode.db, then harnesses({ refresh: true })";
+const FRESH_DATA = "Leave the agent's database alone and give it a fresh data folder, the same on every call: export XDG_DATA_HOME=$(mktemp -d) OPENCODE_DB=opencode.db, then harnesses({ refresh: true })";
 const nextAction = (row: Row): string =>
   row.reason === "acp_v2_unsupported" ? V1_ONLY
     : row.reason === "probe_failed" && row.probe.error?.includes(OPENCODE_DB_ERROR) ? FRESH_DATA

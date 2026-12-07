@@ -401,6 +401,7 @@ test("a probe that fails on OpenCode's database error points to a fresh data fol
   expect(refused.error).toMatchObject({ code: "harness_unavailable", details: { reason: "probe_failed" } });
   expect(refused.error.next_action).toContain("XDG_DATA_HOME");
   expect(list.harnesses.find((h: any) => h.id === "bridge").surfaces[0].next_action).toContain("Install the agent");
+  expect(list.harnesses.find((h: any) => h.id === "noagent").surfaces[0]).toMatchObject({ reason: "probe_failed", next_action: expect.stringContaining("Install the agent") });
 });
 
 test("refusals: unknown and left-out parameters, keyed repeats, names and scope", async () => {
