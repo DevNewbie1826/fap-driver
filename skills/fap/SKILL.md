@@ -65,6 +65,31 @@ The host never signs an agent in. Do it once per machine with the agent's own lo
 
 Browser and OAuth logins need a person. An agent running headless can't complete them by itself, so ask the user to sign the agent in, or use an API-key method where the agent offers one.
 
+## Choose a model and thinking level
+
+Run `harnesses` and read each row's `capabilities` (`presets`, `reasoning`, `models`).
+
+- `model`: `capabilities.models` reads `"free"`: the host passes `model` through. When the agent does not list that model, the first turn ends `error` with `error_kind: "model_not_found"`, and `turn.error` names the models the agent takes, so a call with a wrong model shows the valid ones.
+- `reasoning`: `thread_create` takes `reasoning`, a thinking level. `capabilities.reasoning` lists the levels that harness takes; an empty list means it takes none. A level not listed is refused with `unsupported`, `details.reason: "reasoning_unsupported"` and `details.supported` (the list). On an ACP harness, the host sets the agent's thought-level option to that value when the session opens.
+
+```sh
+echo '{"harness":"agy","name":"summary","model":"<a model the agent lists>","reasoning":"low","prompt":"Summarize README.md."}' |
+  bun "$FAP/src/cli.ts" call thread_create -
+```
+
+## Hand skills to the agent
+
+`thread_create` takes `skills`, a list of absolute paths, each a `SKILL.md` file or a skill folder. Each path must be absolute, exist and be readable; otherwise the create is refused with `invalid_arguments` and a message naming the path and why.
+
+The host copies nothing and adds no per-harness folders: it puts one short instruction at the start of the thread's first turn (the create's `prompt`, or the first `thread_send` when the create has no prompt) telling the agent to read those files first and follow them (for a folder, its `SKILL.md` and the files it points to), with the paths listed. It works the same for every harness. The agent must be able to read those paths, so they must be on the agent's machine.
+
+`thread_read` and `thread_list` show the thread's `skills` list and `handed_skills`, its count.
+
+```sh
+echo '{"harness":"agy","name":"review","skills":["/abs/path/to/SKILL.md","/abs/path/to/skill-folder"],"prompt":"Review the diff."}' |
+  bun "$FAP/src/cli.ts" call thread_create -
+```
+
 ## Hand a job to an agent and read the result
 
 ```sh
@@ -104,7 +129,7 @@ echo '{"thread":"summary"}' | bun "$FAP/src/cli.ts" call thread_close -
 | op | what it does | main parameters |
 |---|---|---|
 | `harnesses` | List agents and what each offers | `refresh` (ask each agent again) |
-| `thread_create` | Start a thread, and its first turn when `prompt` is given | `harness` (required), `prompt`, `name`, `cwd`, `model`, `reasoning`, `permission_preset`, `requests`, `idempotency_key` |
+| `thread_create` | Start a thread, and its first turn when `prompt` is given | `harness` (required), `prompt`, `name`, `cwd`, `model`, `reasoning`, `skills`, `permission_preset`, `requests`, `idempotency_key` |
 | `thread_send` | Send a message: a new turn, a follow-up queued behind the running turn, or a steer into it | `thread`, `message`, `delivery` (`auto`, `follow_up` or `steer`), `expected_turn_id`, `idempotency_key` |
 | `thread_read` | Read the thread, its transcript and newest turn | `thread`, `wait_ms` (1 to 600000), `limit`, `view` (`messages` or `full`) |
 | `thread_list` | List threads of this workspace | `state`, a list of `running`, `idle`, `archived` (default `["running","idle"]`; pass `["archived"]` to find closed threads), `all_scope` |
