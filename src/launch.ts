@@ -1,6 +1,9 @@
 import { homedir } from "node:os";
 import type { Spec } from "./specs.ts";
 
+const expandTilde = (value: string, home: string): string =>
+  value.replace(/^~(?=\/|$)/, () => home);
+
 /** Expand a leading `~` (the host's home) and `${NAME}` (from `lookup`) in one pass; an unset variable stays as written. */
 export const expandEnv = (
   value: string,
@@ -11,7 +14,7 @@ export const expandEnv = (
     name === undefined ? home : (lookup(name) ?? whole));
 
 /** The agent sees the host's environment, the spec's extra `env`, then the host's FOR_AGENT_PROTOCOL_* values; no other FOR_AGENT_PROTOCOL_* leaks in. */
-export function launchEnv(spec: Pick<Spec, "env">, host: Record<string, string>): Record<string, string> {
+export function launchEnv(spec: Pick<Spec, "env" | "x_for_agent_protocol_driver">, host: Record<string, string>): Record<string, string> {
   const base = new Map<string, string>();
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !key.startsWith("FOR_AGENT_PROTOCOL_")) base.set(key, value);
@@ -21,21 +24,25 @@ export function launchEnv(spec: Pick<Spec, "env">, host: Record<string, string>)
     if (!key.startsWith("FOR_AGENT_PROTOCOL_")) specEntries.set(key, value);
   }
   const home = base.get("HOME") || homedir();
+  const expandVars = spec.x_for_agent_protocol_driver?.expand_env === true;
   const resolved = new Map<string, string>();
-  const resolving = new Set<string>();
 
-  const resolveKey = (name: string): string | undefined => {
-    if (resolved.has(name)) return resolved.get(name);
-    const raw = specEntries.get(name);
-    if (raw === undefined || resolving.has(name)) return base.get(name);
-    resolving.add(name);
-    const value = expandEnv(raw, resolveKey, home);
-    resolving.delete(name);
-    resolved.set(name, value);
-    return value;
-  };
-
-  for (const key of specEntries.keys()) resolveKey(key);
+  if (expandVars) {
+    const resolving = new Set<string>();
+    const resolveKey = (name: string): string | undefined => {
+      if (resolved.has(name)) return resolved.get(name);
+      const raw = specEntries.get(name);
+      if (raw === undefined || resolving.has(name)) return base.get(name);
+      resolving.add(name);
+      const value = expandEnv(raw, resolveKey, home);
+      resolving.delete(name);
+      resolved.set(name, value);
+      return value;
+    };
+    for (const key of specEntries.keys()) resolveKey(key);
+  } else {
+    for (const [key, value] of specEntries) resolved.set(key, expandTilde(value, home));
+  }
 
   const env: Record<string, string> = {};
   for (const [key, value] of base) env[key] = value;
