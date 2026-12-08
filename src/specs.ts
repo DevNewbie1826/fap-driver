@@ -10,9 +10,9 @@ export interface Spec {
   default_model?: string; steer?: boolean; resume?: boolean; usage?: "tokens" | "tokens+cost" | "none";
   env?: Record<string, string>;
   acp?: { versions?: (1 | 2)[]; presets?: Partial<Record<Preset, AcpPreset>>; reasoning?: string[]; fs?: boolean };
-  /** This host's own block, for a bridge on the For Agent Protocol wire: the agent binary it drives (looked up for discovery,
-   * since the command names only the bridge) and the presets the bridge really enforces. */
-  x_for_agent_protocol_driver?: { binary?: string; presets?: Preset[] };
+  /** This host's own block: for a bridge on the For Agent Protocol wire, the agent binary it drives (looked up for discovery,
+   * since the command names only the bridge) and the presets the bridge really enforces; `expand_env` opts into `${NAME}` expansion in `env`. */
+  x_for_agent_protocol_driver?: { binary?: string; presets?: Preset[]; expand_env?: boolean };
   /** Filled by the loader: the command with `./` and `../` words resolved against the spec's folder and the program found. */
   argv: string[]; binary: string | null; path: string; hash: string; origin: "builtin" | "external";
 }
@@ -43,6 +43,8 @@ function problem(raw: Record<string, unknown>): string | null {
     if (x.binary !== undefined && (typeof x.binary !== "string" || x.binary === "")) return "x_for_agent_protocol_driver.binary: must be a non-empty string";
     if (x.presets !== undefined && (!Array.isArray(x.presets) || x.presets.length === 0 || !x.presets.every(p => PRESETS.includes(p as Preset))))
       return "x_for_agent_protocol_driver.presets: must list presets";
+    if (x.expand_env !== undefined && typeof x.expand_env !== "boolean")
+      return "x_for_agent_protocol_driver.expand_env: must be true or false";
   }
   if (raw.acp === undefined) return null;
   if (raw.wire !== "acp") return "acp: only for wire acp";
