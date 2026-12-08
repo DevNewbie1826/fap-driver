@@ -1,17 +1,45 @@
 import { homedir } from "node:os";
 import type { Spec } from "./specs.ts";
 
-/** A spec's `env` value may start with `~` and name the host's variables as `${NAME}`, so a spec file holds no machine's own paths.
- * Both read the host's environment, before the spec's own values apply; an unset variable is left as written. */
-export const expandEnv = (value: string): string =>
-  value.replace(/^~(?=\/|$)/, homedir()).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name: string) => process.env[name] ?? whole);
+/** Expand a leading `~` (the host's home) and `${NAME}` (from `lookup`) in one pass; an unset variable stays as written. */
+export const expandEnv = (
+  value: string,
+  lookup: (name: string) => string | undefined = (name) => (Object.hasOwn(process.env, name) ? process.env[name] : undefined),
+  home: string = (Object.hasOwn(process.env, "HOME") ? process.env.HOME : undefined) || homedir(),
+): string =>
+  value.replace(/^~(?=\/|$)|\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name: string | undefined) =>
+    name === undefined ? home : (lookup(name) ?? whole));
 
 /** The agent sees the host's environment, the spec's extra `env`, then the host's FOR_AGENT_PROTOCOL_* values; no other FOR_AGENT_PROTOCOL_* leaks in. */
-export function launchEnv(spec: Spec, host: Record<string, string>): Record<string, string> {
+export function launchEnv(spec: Pick<Spec, "env">, host: Record<string, string>): Record<string, string> {
+  const base = new Map<string, string>();
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !key.startsWith("FOR_AGENT_PROTOCOL_")) base.set(key, value);
+  }
+  const specEntries = new Map<string, string>();
+  for (const [key, value] of Object.entries(spec.env ?? {})) {
+    if (!key.startsWith("FOR_AGENT_PROTOCOL_")) specEntries.set(key, value);
+  }
+  const home = base.get("HOME") || homedir();
+  const resolved = new Map<string, string>();
+  const resolving = new Set<string>();
+
+  const resolveKey = (name: string): string | undefined => {
+    if (resolved.has(name)) return resolved.get(name);
+    const raw = specEntries.get(name);
+    if (raw === undefined || resolving.has(name)) return base.get(name);
+    resolving.add(name);
+    const value = expandEnv(raw, resolveKey, home);
+    resolving.delete(name);
+    resolved.set(name, value);
+    return value;
+  };
+
+  for (const key of specEntries.keys()) resolveKey(key);
+
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-  for (const [key, value] of Object.entries(spec.env ?? {})) env[key] = expandEnv(value);
-  for (const key of Object.keys(env)) if (key.startsWith("FOR_AGENT_PROTOCOL_")) delete env[key];
+  for (const [key, value] of base) env[key] = value;
+  for (const [key, value] of resolved) env[key] = value;
   return Object.assign(env, host);
 }
 

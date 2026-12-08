@@ -4,7 +4,6 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchEnv } from "../src/launch.ts";
 import { connect } from "../src/sdk.ts";
-import type { Spec } from "../src/specs.ts";
 import { stateDir } from "../src/state.ts";
 
 let root: string;
@@ -338,14 +337,91 @@ test("a steer that fails within the host's wait answers the failed shape, not a 
   } finally { delete process.env.BLOCK_SIGNAL; signal.stop(); }
 });
 
-test("a spec's env expands a leading ~ and ${NAME} from the host's environment, and leaves an unset name as written", () => {
-  process.env.FAPD_TEST_ROOT = "/srv/agents";
-  const env = launchEnv({ env: { HOME: "~/.accounts/a", AT: "${FAPD_TEST_ROOT}/b", KEEP: "x~/${FAPD_TEST_UNSET}" } } as unknown as Spec, {});
-  delete process.env.FAPD_TEST_ROOT;
-  expect(env.HOME).toBe(join(homedir(), ".accounts/a"));
-  expect(env.AT).toBe("/srv/agents/b");
-  expect(env.KEEP).toBe("x~/${FAPD_TEST_UNSET}");
+test("a spec's env expands leading ~ to host home and ${NAME} against the spec's final env, preserving self-refs and unset names", () => {
+  const prevHome = process.env.HOME;
+  const prevRoot = process.env.FAPD_TEST_ROOT;
+  const prevOuter = process.env.FOR_AGENT_PROTOCOL_OUTER_LEAK;
+  try {
+    process.env.FAPD_TEST_ROOT = "/srv/agents";
+    process.env.FOR_AGENT_PROTOCOL_OUTER_LEAK = "secret";
+    const hostHome = prevHome || homedir();
+
+    // Spec keys resolve against the spec's final env regardless of key order, while leading ~ stays host home.
+    const env = launchEnv({
+      env: {
+        BASH_ENV: "${HOME}/.bash_env",
+        HOME: "~/.accounts/a",
+        SHARED: "~/shared",
+        AT: "${FAPD_TEST_ROOT}/b",
+        KEEP: "x~/${FAPD_TEST_UNSET}",
+        NO_LEAK: "${FOR_AGENT_PROTOCOL_OUTER_LEAK}",
+        CYC_A: "${CYC_B}/1",
+        CYC_B: "${CYC_A}/2",
+      },
+    }, {});
+    expect(env.HOME).toBe(join(hostHome, ".accounts/a"));
+    expect(env.BASH_ENV).toBe(join(hostHome, ".accounts/a/.bash_env"));
+    expect(env.SHARED).toBe(join(hostHome, "shared"));
+    expect(env.AT).toBe("/srv/agents/b");
+    expect(env.KEEP).toBe("x~/${FAPD_TEST_UNSET}");
+    expect(env.NO_LEAK).toBe("${FOR_AGENT_PROTOCOL_OUTER_LEAK}");
+    expect(env.CYC_A).toBe("${CYC_A}/2/1");
+
+    // Self-reference reads the host's value; other keys see the spec's resolved value.
+    const selfRef = launchEnv({
+      env: {
+        BASH_ENV: "${HOME}/.bash_env",
+        HOME: "${HOME}/.accounts/b",
+      },
+    }, {});
+    expect(selfRef.HOME).toBe(`${hostHome}/.accounts/b`);
+    expect(selfRef.BASH_ENV).toBe(`${hostHome}/.accounts/b/.bash_env`);
+
+    // Single-pass expansion does not interpret $ replacement patterns or re-expand substituted values.
+    process.env.HOME = "/tmp/home-$&-${FAPD_TEST_ROOT}";
+    const dollarSafe = launchEnv({ env: { HOME: "~/.acct", COPY: "${HOME}/sub" } }, {});
+    expect(dollarSafe.HOME).toBe("/tmp/home-$&-${FAPD_TEST_ROOT}/.acct");
+    expect(dollarSafe.COPY).toBe("/tmp/home-$&-${FAPD_TEST_ROOT}/.acct/sub");
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevRoot === undefined) delete process.env.FAPD_TEST_ROOT; else process.env.FAPD_TEST_ROOT = prevRoot;
+    if (prevOuter === undefined) delete process.env.FOR_AGENT_PROTOCOL_OUTER_LEAK; else process.env.FOR_AGENT_PROTOCOL_OUTER_LEAK = prevOuter;
+  }
 });
+
+test("a bash wrapper spec whose BASH_ENV references ${HOME} loads the spec's account startup file", async () => {
+  const prevDrivers = process.env.FOR_AGENT_PROTOCOL_DRIVER_DRIVERS;
+  const dir = mkdtempSync(join(tmpdir(), "fapd-bashenv-"));
+  try {
+    const acct = join(dir, "acct");
+    const drivers = join(dir, "drivers");
+    mkdirSync(acct, { recursive: true });
+    mkdirSync(drivers, { recursive: true });
+    writeFileSync(join(acct, ".bash_env"), "export FAPD_ACCOUNT_ENV=loaded\n");
+    const wrapper = join(drivers, "wrapper.sh");
+    const fakeAcp = join(import.meta.dir, "fixtures", "fake-acp.ts");
+    writeFileSync(wrapper, `#!/usr/bin/env bash\nif [ "$FAPD_ACCOUNT_ENV" != "loaded" ]; then echo "wrong BASH_ENV: $BASH_ENV" >&2; exit 19; fi\nexec bun "${fakeAcp}"\n`);
+    chmodSync(wrapper, 0o755);
+    writeFileSync(join(drivers, "acctwrap.json"), JSON.stringify({
+      "for-agent-protocol": 1,
+      id: "acctwrap",
+      label: "Account Wrapper",
+      wire: "acp",
+      command: ["/usr/bin/bash", "./wrapper.sh"],
+      env: { BASH_ENV: "${HOME}/.bash_env", HOME: acct },
+      acp: { versions: [1] },
+    }));
+    process.env.FOR_AGENT_PROTOCOL_DRIVER_DRIVERS = drivers;
+    const made = await forAgentProtocol.thread_create({ harness: "acctwrap", prompt: "hi" });
+    expect(made.kind).toBe("ok");
+    const read = await forAgentProtocol.thread_read({ thread: made.thread.thread, wait_ms: 20000 });
+    expect(read.turn).toMatchObject({ status: "success", response: "session:s-1 said:hi" });
+  } finally {
+    if (prevDrivers === undefined) delete process.env.FOR_AGENT_PROTOCOL_DRIVER_DRIVERS;
+    else process.env.FOR_AGENT_PROTOCOL_DRIVER_DRIVERS = prevDrivers;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 20000);
 
 test("the state folder resolves to an absolute path, so a receipt path means one file to every process", () => {
   const before = process.env.FOR_AGENT_PROTOCOL_DRIVER_STATE!;
